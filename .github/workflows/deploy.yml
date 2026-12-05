@@ -57,7 +57,9 @@ jobs:
           port: ${{ secrets.DEPLOY_PORT }}
           script: |
             set -e
-            ln -sfn /var/www/blog/releases/${{ github.sha }} /var/www/blog/current
+            # 用相对软链：Caddy 容器把 /var/www/blog 挂在 /srv/blog，绝对路径在容器里解析不到
+            cd /var/www/blog
+            ln -sfn releases/${{ github.sha }} current
             # 只保留最近 5 个版本，方便回滚
             cd /var/www/blog/releases
             ls -1dt */ | tail -n +6 | xargs -r rm -rf
