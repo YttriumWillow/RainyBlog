@@ -1,13 +1,153 @@
 {
+  "structure": {
+    "rows": [
+      {
+        "h": 20,
+        "cells": [
+          {
+            "id": "tech",
+            "category": "技术",
+            "min": 22,
+            "max": 44
+          },
+          {
+            "id": "books",
+            "category": "读书",
+            "min": 18,
+            "max": 36
+          },
+          {
+            "id": "cell-7",
+            "category": "新分类",
+            "min": 16,
+            "max": 32
+          },
+          {
+            "id": "cell-8",
+            "category": "新分类",
+            "min": 16,
+            "max": 32
+          }
+        ]
+      },
+      {
+        "h": 22,
+        "cells": [
+          {
+            "id": "essay",
+            "category": "随笔",
+            "min": 18,
+            "max": 36
+          },
+          {
+            "id": "life",
+            "category": "生活",
+            "min": 22,
+            "max": 40
+          }
+        ]
+      },
+      {
+        "h": 22,
+        "cells": [
+          {
+            "id": "other",
+            "category": "其他",
+            "min": 18,
+            "max": 36,
+            "fallback": true
+          },
+          {
+            "id": "lamp",
+            "min": 16,
+            "max": 16,
+            "decor": "cup"
+          },
+          {
+            "id": "cell-9",
+            "min": 16,
+            "max": 32,
+            "decor": "cup"
+          }
+        ]
+      }
+    ],
+    "niche": {
+      "id": "plant",
+      "decor": "plant",
+      "w": 22
+    },
+    "slants": [
+      {
+        "row": 0,
+        "after": "tech",
+        "w": 6.8
+      }
+    ],
+    "emptyBay": {
+      "width": 28,
+      "count": 5
+    },
+    "decor": {
+      "fillers": [
+        {
+          "kind": "stack",
+          "width": 8.5,
+          "max": 2
+        },
+        {
+          "kind": "frame",
+          "width": 8,
+          "max": 1
+        },
+        {
+          "kind": "smallplant",
+          "width": 6.5,
+          "max": 1
+        },
+        {
+          "kind": "globe",
+          "width": 6.4,
+          "max": 1
+        },
+        {
+          "kind": "clock",
+          "width": 5.6,
+          "max": 1
+        },
+        {
+          "kind": "cup",
+          "width": 4.6,
+          "max": 1
+        },
+        {
+          "kind": "bookend",
+          "width": 2.6,
+          "max": 3
+        }
+      ],
+      "idle": {
+        "kinds": [
+          "smallplant",
+          "clock",
+          "cup",
+          "globe",
+          "stack",
+          "frame"
+        ],
+        "chance": 0.5
+      }
+    }
+  },
   "cells": {
     "tech": [
       "demo-04-three-line-art",
-      "demo-03-astro-blog"
+      "demo-03-astro-blog",
+      "demo-02-eigenvalues"
     ],
     "books": [
       "demo-06-how-to-read",
-      "demo-05-design-of-design",
-      "demo-02-eigenvalues"
+      "demo-05-design-of-design"
     ],
     "essay": [
       "demo-07-slow-down",
@@ -22,11 +162,11 @@
     ]
   },
   "books": {
-    "demo-02-eigenvalues": {
-      "height": 0.796,
-      "thickness": 2.434,
+    "demo-04-three-line-art": {
+      "height": 0.954,
+      "thickness": 2.416,
       "pose": "upright",
-      "band": true
+      "band": false
     },
     "demo-03-astro-blog": {
       "height": 0.675,
@@ -34,11 +174,11 @@
       "pose": "lean",
       "band": true
     },
-    "demo-04-three-line-art": {
-      "height": 0.954,
-      "thickness": 2.416,
+    "demo-06-how-to-read": {
+      "height": 0.636,
+      "thickness": 2.128,
       "pose": "upright",
-      "band": false
+      "band": true
     },
     "demo-05-design-of-design": {
       "height": 0.778,
@@ -46,9 +186,9 @@
       "pose": "upright",
       "band": true
     },
-    "demo-06-how-to-read": {
-      "height": 0.636,
-      "thickness": 2.128,
+    "demo-02-eigenvalues": {
+      "height": 0.796,
+      "thickness": 2.434,
       "pose": "upright",
       "band": true
     },
