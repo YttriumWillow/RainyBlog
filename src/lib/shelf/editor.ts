@@ -7,7 +7,16 @@
 import { escapeHtml } from './format';
 import { buildShelf, TOP_GAP } from './layout';
 import { renderShelfSvg } from './svg';
-import type { BookPlacement, PostInput, ShelfConfig, ShelfLayout, ShelfModel } from './types';
+import type {
+  BookPlacement,
+  CellDef,
+  DecorKind,
+  PostInput,
+  ShelfConfig,
+  ShelfLayout,
+  ShelfModel,
+  ShelfStructure,
+} from './types';
 
 interface Payload {
   posts: PostInput[];
@@ -18,6 +27,18 @@ interface Payload {
 
 const LAYOUT_PATH = 'src/data/shelf-layout.json';
 const TOKEN_KEY = 'shelf-admin-token';
+const KINDS: DecorKind[] = ['plant', 'lamp', 'frame', 'stack', 'smallplant', 'clock', 'cup', 'globe', 'bookend'];
+const KIND_LABEL: Record<DecorKind, string> = {
+  plant: '高盆栽',
+  lamp: '台灯',
+  frame: '画框',
+  stack: '一摞书',
+  smallplant: '小盆栽',
+  clock: '座钟',
+  cup: '马克杯',
+  globe: '地球仪',
+  bookend: '书立',
+};
 const POSES: { value: 'upright' | 'lean' | 'flat'; label: string }[] = [
   { value: 'upright', label: '直立' },
   { value: 'lean', label: '斜靠' },
@@ -35,20 +56,41 @@ function initEditor(root: HTMLElement) {
   const payload = JSON.parse(root.querySelector('[data-editor-payload]')!.textContent!) as Payload;
   const stage = root.querySelector<HTMLElement>('[data-stage]')!;
   const panel = root.querySelector<HTMLElement>('[data-panel]')!;
+  const panelStructure = root.querySelector<HTMLElement>('[data-panel-structure]')!;
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')];
   const statusEl = root.querySelector<HTMLElement>('[data-status]')!;
   const saveBtn = root.querySelector<HTMLButtonElement>('[data-act="save"]')!;
   const resetBtn = root.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
   const tokenInput = root.querySelector<HTMLInputElement>('[data-token]')!;
 
   const categoryUrl = (name: string) => `/categories/${encodeURIComponent(name)}/`;
-  const build = (layout: ShelfLayout) =>
-    buildShelf(payload.posts, { ...payload.config, layout }, { categoryUrl });
 
   const original = payload.config.layout ?? {};
+  const originalStructure: ShelfStructure = {
+    rows: structuredClone(payload.config.rows),
+    niche: structuredClone(payload.config.niche),
+    slants: structuredClone(payload.config.slants ?? []),
+    emptyBay: structuredClone(payload.config.emptyBay),
+    decor: structuredClone(payload.config.decor),
+  };
+  let structure: ShelfStructure = structuredClone(originalStructure);
   let layout: ShelfLayout = structuredClone(original);
-  let model = build(layout);
   let selected: string | null = null;
   let dirty = false;
+  let lastGood: ShelfModel | null = null;
+
+  /** 用当前的结构和编排重算一遍书架；结构不合法时保留上一版并提示 */
+  function build(): ShelfModel {
+    try {
+      lastGood = buildShelf(payload.posts, { ...payload.config, ...structure, layout }, { categoryUrl });
+      return lastGood;
+    } catch (error) {
+      setStatus(`书架结构不合法：${(error as Error).message}`, 'warn');
+      return lastGood ?? buildShelf(payload.posts, payload.config, { categoryUrl });
+    }
+  }
+
+  let model = build();
 
   const findBook = (id: string) =>
     model.compartments.flatMap((c) => c.books).find((b) => b.id === id) ?? null;
@@ -94,8 +136,18 @@ function initEditor(root: HTMLElement) {
     setStatus();
   }
 
+  /** 结构改了之后：编排里指向已删除格子的部分清掉，失效的斜隔板也去掉 */
+  function prune() {
+    const cells = (layout.cells ??= {});
+    const ids = new Set(structure.rows.flatMap((r) => r.cells).map((c) => c.id));
+    for (const key of Object.keys(cells)) if (!ids.has(key)) delete cells[key];
+    structure.slants = structure.slants.filter((s) =>
+      structure.rows[s.row]?.cells.some((c) => c.id === s.after),
+    );
+  }
+
   function renderStage() {
-    model = build(layout);
+    model = build();
     const targets = model.compartments
       .filter((c) => c.category)
       .map(
@@ -208,13 +260,18 @@ function initEditor(root: HTMLElement) {
     const el = (e.target as Element).closest<SVGAElement>('.shelf-book');
     if (!el) return;
     e.preventDefault();
-    drag = { id: el.dataset.book!, x: e.clientX, y: e.clientY, moved: false, ghost: null };
+    const id = el.dataset.book!;
+    drag = { id, x: e.clientX, y: e.clientY, moved: false, ghost: null };
     stage.setPointerCapture(e.pointerId);
+    // 一按下就选中：右侧面板立刻出现，不用等松手（手抖一点也不会被当成拖拽）
+    selected = id;
+    renderStage();
+    renderPanel();
   });
 
   stage.addEventListener('pointermove', (e) => {
     if (!drag) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) {
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) {
       drag.moved = true;
       const ghost = document.createElement('div');
       ghost.className = 'editor__ghost';
@@ -239,17 +296,18 @@ function initEditor(root: HTMLElement) {
     markTarget(null);
     if (stage.hasPointerCapture(e.pointerId)) stage.releasePointerCapture(e.pointerId);
     if (cancelled) return;
-    if (!d.moved) {
-      selected = d.id;
-      renderStage();
-      renderPanel();
-      return;
-    }
+    if (!d.moved) return; // 只是点了一下：按下时已经选中了
     const target = hitTest(e.clientX, e.clientY);
-    if (target?.book && target.book !== d.id) swap(d.id, target.book);
-    else if (target?.cell) moveTo(d.id, target.cell);
-    else return;
-    selected = d.id;
+    const here = findCell(d.id)?.id;
+    let changed = false;
+    if (target?.book && target.book !== d.id) {
+      swap(d.id, target.book);
+      changed = true;
+    } else if (target?.cell && target.cell !== here) {
+      moveTo(d.id, target.cell);
+      changed = true;
+    }
+    if (!changed) return; // 拖回原处：当作没动
     touch();
     renderStage();
     renderPanel();
@@ -307,17 +365,255 @@ function initEditor(root: HTMLElement) {
     }
   });
 
+  // ---------- 书架结构：行、格子、摆件 ----------
+
+  type Bag = Record<string, unknown>;
+  const getPath = (path: string) =>
+    path.split('.').reduce<Bag>((o, k) => o[k] as Bag, structure as unknown as Bag);
+  const setPath = (path: string, value: unknown) => {
+    const keys = path.split('.');
+    const last = keys.pop()!;
+    const target = keys.reduce<Bag>((o, k) => o[k] as Bag, structure as unknown as Bag);
+    target[last] = value;
+  };
+
+  function uniqueId() {
+    const ids = new Set(structure.rows.flatMap((r) => r.cells).map((c) => c.id));
+    let n = ids.size + 1;
+    while (ids.has(`cell-${n}`)) n++;
+    return `cell-${n}`;
+  }
+
+  const kindOptions = (current: string | undefined) =>
+    KINDS.map((k) => `<option value="${k}"${k === current ? ' selected' : ''}>${KIND_LABEL[k]}</option>`).join('');
+
+  function renderStructure() {
+    const cats = [
+      ...new Set(structure.rows.flatMap((r) => r.cells).map((c) => c.category).filter(Boolean)),
+    ] as string[];
+    const catList = `<datalist id="editor-cats">${cats
+      .map((c) => `<option value="${escapeHtml(c)}"></option>`)
+      .join('')}</datalist>`;
+
+    const rowsHtml = structure.rows
+      .map((row, ri) => {
+        const cellsHtml = row.cells
+          .map((cell, ci) => {
+            const base = `rows.${ri}.cells.${ci}`;
+            const isDecor = !!cell.decor;
+            return `
+              <div class="editor__card">
+                <div class="editor__cardhead">
+                  <select data-path="${base}.kind" data-rerender>
+                    <option value="category"${isDecor ? '' : ' selected'}>放一个分类的文章</option>
+                    <option value="decor"${isDecor ? ' selected' : ''}>固定摆件</option>
+                  </select>
+                  <button type="button" data-act="del-cell" data-row="${ri}" data-cell="${ci}">删除</button>
+                </div>
+                ${
+                  isDecor
+                    ? `<label class="editor__field"><span>摆件</span><select data-path="${base}.decor">${kindOptions(cell.decor)}</select></label>`
+                    : `<label class="editor__field"><span>分类</span><input type="text" list="editor-cats" data-path="${base}.category" value="${escapeHtml(cell.category ?? '')}" /></label>
+                       <label class="editor__check"><input type="checkbox" data-path="${base}.fallback" data-rerender${cell.fallback ? ' checked' : ''} /><span>没有对应格子的分类都归到这一格</span></label>`
+                }
+                <div class="editor__field editor__field--row">
+                  <span>宽度</span>
+                  <input type="number" data-path="${base}.min" value="${cell.min}" min="4" max="80" step="1" />
+                  <span>到</span>
+                  <input type="number" data-path="${base}.max" value="${cell.max}" min="4" max="120" step="1" />
+                </div>
+              </div>`;
+          })
+          .join('');
+        return `
+          <section class="editor__rowcard">
+            <header>
+              <h3>第 ${ri + 1} 行</h3>
+              <label>高 <input type="number" data-path="rows.${ri}.h" value="${row.h}" min="8" max="40" step="0.5" /></label>
+              <button type="button" data-act="del-row" data-row="${ri}">删除这一行</button>
+            </header>
+            ${cellsHtml}
+            <button type="button" data-act="add-cell" data-row="${ri}">加一格</button>
+          </section>`;
+      })
+      .join('');
+
+    const slantsHtml = structure.slants
+      .map((s, si) => {
+        const rowCells = structure.rows[s.row]?.cells ?? [];
+        return `
+          <div class="editor__card editor__card--inline">
+            <select data-path="slants.${si}.row" data-rerender>${structure.rows
+              .map((_, i) => `<option value="${i}"${i === s.row ? ' selected' : ''}>第 ${i + 1} 行</option>`)
+              .join('')}</select>
+            <select data-path="slants.${si}.after" data-rerender>${rowCells
+              .map(
+                (c) =>
+                  `<option value="${c.id}"${c.id === s.after ? ' selected' : ''}>${escapeHtml(c.category ?? KIND_LABEL[c.decor!] ?? c.id)}</option>`,
+              )
+              .join('')}</select>
+            <label>宽 <input type="number" data-path="slants.${si}.w" value="${s.w}" min="2" max="20" step="0.5" /></label>
+            <button type="button" data-act="del-slant" data-index="${si}">删除</button>
+          </div>`;
+      })
+      .join('');
+
+    const fillersHtml = structure.decor.fillers
+      .map(
+        (f, fi) => `
+          <div class="editor__card editor__card--inline">
+            <select data-path="decor.fillers.${fi}.kind">${kindOptions(f.kind)}</select>
+            <label>宽 <input type="number" data-path="decor.fillers.${fi}.width" value="${f.width}" min="2" max="16" step="0.5" /></label>
+            <label>最多 <input type="number" data-path="decor.fillers.${fi}.max" value="${f.max}" min="0" max="12" step="1" /></label>
+            <button type="button" data-act="del-filler" data-index="${fi}">删除</button>
+          </div>`,
+      )
+      .join('');
+
+    const idleHtml = KINDS.map(
+      (k) => `
+        <label class="editor__check editor__check--inline">
+          <input type="checkbox" data-act="idle-kind" data-kind="${k}"${structure.decor.idle.kinds.includes(k) ? ' checked' : ''} />
+          <span>${KIND_LABEL[k]}</span>
+        </label>`,
+    ).join('');
+
+    panelStructure.innerHTML = `
+      ${catList}
+      <h2 class="editor__title">行与格子</h2>
+      <p class="editor__meta">从上往下写。格子的宽度由文章数量决定，在最小值和最大值之间。</p>
+      ${rowsHtml}
+      <button type="button" data-act="add-row">加一行</button>
+
+      <h2 class="editor__title">右侧通高的一格</h2>
+      <div class="editor__card editor__card--inline">
+        <label>宽 <input type="number" data-path="niche.w" value="${structure.niche.w}" min="8" max="40" step="1" /></label>
+        <select data-path="niche.decor">${kindOptions(structure.niche.decor)}</select>
+      </div>
+
+      <h2 class="editor__title">斜隔板</h2>
+      ${slantsHtml || '<p class="editor__meta">现在没有斜隔板。</p>'}
+      <button type="button" data-act="add-slant">加一条斜隔板</button>
+
+      <h2 class="editor__title">小物件</h2>
+      <p class="editor__meta">内容格子里书摆完之后，留白处会摆的小物件：</p>
+      ${fillersHtml}
+      <button type="button" data-act="add-filler">加一个小物件</button>
+      <p class="editor__meta">两侧空架子上随机摆的小物件，以及每个空格子摆一件的概率：</p>
+      <div class="editor__checks">${idleHtml}</div>
+      <label class="editor__field">
+        <span>概率 <output data-out="chance">${Math.round(structure.decor.idle.chance * 100)}%</output></span>
+        <input type="range" data-path="decor.idle.chance" min="0" max="1" step="0.05" value="${structure.decor.idle.chance}" />
+      </label>
+
+      <h2 class="editor__title">两侧的空架子</h2>
+      <div class="editor__card editor__card--inline">
+        <label>每格宽 <input type="number" data-path="emptyBay.width" value="${structure.emptyBay.width}" min="12" max="60" step="1" /></label>
+        <label>每侧几格 <input type="number" data-path="emptyBay.count" value="${structure.emptyBay.count}" min="1" max="12" step="1" /></label>
+      </div>
+    `;
+  }
+
+  panelStructure.addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement | HTMLSelectElement;
+    const path = el.dataset.path;
+    if (el.dataset.act === 'idle-kind') {
+      const k = el.dataset.kind as DecorKind;
+      const kinds = structure.decor.idle.kinds;
+      const i = kinds.indexOf(k);
+      if ((el as HTMLInputElement).checked && i < 0) kinds.push(k);
+      if (!(el as HTMLInputElement).checked && i >= 0) kinds.splice(i, 1);
+    } else if (path) {
+      const value =
+        el.type === 'checkbox'
+          ? (el as HTMLInputElement).checked
+          : el.type === 'number' || el.type === 'range'
+            ? Number(el.value)
+            : el.value;
+      if (path.endsWith('.kind')) {
+        // 格子要么放分类的文章，要么固定摆一件东西
+        const cell = getPath(path.slice(0, -'.kind'.length)) as unknown as CellDef;
+        if (value === 'decor') {
+          delete cell.category;
+          delete cell.fallback;
+          cell.decor = 'cup';
+        } else {
+          delete cell.decor;
+          cell.category = '新分类';
+        }
+      } else if (path.endsWith('.fallback')) {
+        // 兜底格只能有一个
+        if (value) for (const r of structure.rows) for (const c of r.cells) delete c.fallback;
+        setPath(path, value);
+      } else {
+        setPath(path, value);
+      }
+      const out = el.parentElement?.querySelector('output');
+      if (out) out.textContent = `${Math.round(Number(el.value) * 100)}%`;
+    } else {
+      return;
+    }
+    prune();
+    touch();
+    renderStage();
+    if (el.dataset.rerender !== undefined) renderStructure();
+  });
+
+  panelStructure.addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const ri = Number(btn.dataset.row);
+    const ci = Number(btn.dataset.cell);
+    const index = Number(btn.dataset.index);
+    if (act === 'add-row') {
+      structure.rows.push({ h: 18, cells: [{ id: uniqueId(), category: '新分类', min: 16, max: 32 }] });
+    } else if (act === 'del-row') {
+      structure.rows.splice(ri, 1);
+    } else if (act === 'add-cell') {
+      structure.rows[ri]?.cells.push({ id: uniqueId(), category: '新分类', min: 16, max: 32 });
+    } else if (act === 'del-cell') {
+      structure.rows[ri]?.cells.splice(ci, 1);
+    } else if (act === 'add-slant') {
+      structure.slants.push({ row: 0, after: structure.rows[0]?.cells[0]?.id ?? '', w: 6.8 });
+    } else if (act === 'del-slant') {
+      structure.slants.splice(index, 1);
+    } else if (act === 'add-filler') {
+      structure.decor.fillers.push({ kind: 'cup', width: 4.6, max: 1 });
+    } else if (act === 'del-filler') {
+      structure.decor.fillers.splice(index, 1);
+    } else {
+      return;
+    }
+    prune();
+    touch();
+    renderStructure();
+    renderStage();
+  });
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const which = tab.dataset.tab;
+      for (const t of tabs) t.setAttribute('aria-selected', String(t === tab));
+      panel.hidden = which !== 'books';
+      panelStructure.hidden = which !== 'structure';
+      if (which === 'structure') renderStructure();
+    });
+  }
+
   // ---------- 保存 / 还原 ----------
 
   resetBtn.addEventListener('click', () => {
+    structure = structuredClone(originalStructure);
     layout = structuredClone(original);
-    model = build(layout);
+    model = build();
     layout = capture(model);
     selected = null;
     dirty = false;
     setStatus();
     renderStage();
     renderPanel();
+    renderStructure();
   });
 
   saveBtn.addEventListener('click', async () => {
@@ -338,7 +634,7 @@ function initEditor(root: HTMLElement) {
       };
       const cur = await fetch(`${api}?ref=${encodeURIComponent(payload.branch)}`, { headers });
       const sha = cur.ok ? ((await cur.json()) as { sha: string }).sha : undefined;
-      const text = `${JSON.stringify(layout, null, 2)}\n`;
+      const text = `${JSON.stringify({ structure, cells: layout.cells, books: layout.books }, null, 2)}\n`;
       const bytes = new TextEncoder().encode(text);
       let bin = '';
       for (const b of bytes) bin += String.fromCharCode(b);
@@ -372,4 +668,5 @@ function initEditor(root: HTMLElement) {
   setStatus();
   renderStage();
   renderPanel();
+  renderStructure();
 }

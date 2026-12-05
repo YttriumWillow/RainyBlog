@@ -56,8 +56,19 @@ export interface BookPlacement {
   lean?: boolean;
 }
 
+/** 书架管理界面可以改的结构：行与格子、通高格、斜隔板、两侧空架子、小物件 */
+export interface ShelfStructure {
+  rows: RowDef[];
+  niche: ShelfConfig['niche'];
+  slants: NonNullable<ShelfConfig['slants']>;
+  emptyBay: ShelfConfig['emptyBay'];
+  decor: ShelfConfig['decor'];
+}
+
 /** 书架管理界面写下的编排（src/data/shelf-layout.json） */
 export interface ShelfLayout {
+  /** 书架管理界面改过的结构；没写的部分用 src/data/shelf.ts 里的默认值 */
+  structure?: Partial<ShelfStructure>;
   /** 格子 id → 这一格里书的顺序（文章 id）。没写进来的文章按分类、日期自动摆放 */
   cells?: Record<string, string[]>;
   /** 文章 id → 这本书的外观 */

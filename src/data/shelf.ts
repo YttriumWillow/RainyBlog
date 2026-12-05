@@ -10,10 +10,18 @@
  * - 摆哪些小物件      → decor.fillers / decor.idle（或给某一格写 decor）
  * - 视角、放大倍数    → tilt / viewHeight
  */
-import type { ShelfConfig } from '../lib/shelf/types';
-import layout from './shelf-layout.json';
+import type { ShelfConfig, ShelfLayout, ShelfStructure } from '../lib/shelf/types';
+import layoutJson from './shelf-layout.json';
 
-export const shelfConfig: ShelfConfig = {
+const layout = layoutJson as ShelfLayout;
+
+/**
+ * 书架的默认布局与外观。每一项都有注释，想改默认值就改这里。
+ *
+ * 书架管理界面（/shelf-admin/）改过的结构会写进 src/data/shelf-layout.json 的 structure 里，
+ * 覆盖这里对应的项；书的摆放写在同一文件的 cells / books 里。
+ */
+const defaults: ShelfConfig = {
   /**
    * 书架有几行、每行有哪些格子。从上往下写。
    * 每格：id（唯一即可）、category（放哪个分类的文章）或 decor（固定摆件）、
@@ -106,10 +114,14 @@ export const shelfConfig: ShelfConfig = {
   tilt: { yaw: -28, pitch: 17 },
   /** 视口高度（书架单位），决定书放大多少 */
   viewHeight: 38,
+};
 
-  /**
-   * 书架管理界面（/shelf-admin/）写下的编排：哪本书放在哪一格、顺序如何、长什么样。
-   * 在那个界面里拖书、调滑块，然后"保存到 GitHub"就会改写 src/data/shelf-layout.json。
-   */
-  layout,
+/** 书架管理界面改过的结构（rows / niche / slants / …），没写的用上面的默认值 */
+const structure = (layout.structure ?? {}) as Partial<ShelfStructure>;
+
+export const shelfConfig: ShelfConfig = {
+  ...defaults,
+  ...structure,
+  /** 书架管理界面写下的编排：哪本书放在哪一格、顺序如何、长什么样 */
+  layout: layout as ShelfLayout,
 };

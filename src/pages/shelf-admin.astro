@@ -37,7 +37,14 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
 
     <div class="editor__body">
       <div class="editor__stage" data-stage></div>
-      <aside class="editor__panel" data-panel></aside>
+      <div class="editor__side">
+        <div class="editor__tabs" role="tablist" aria-label="编辑内容">
+          <button type="button" role="tab" data-tab="books" aria-selected="true">摆书</button>
+          <button type="button" role="tab" data-tab="structure" aria-selected="false">书架结构</button>
+        </div>
+        <aside class="editor__panel" data-panel></aside>
+        <aside class="editor__panel" data-panel-structure hidden></aside>
+      </div>
     </div>
 
     <div class="editor__auth">
