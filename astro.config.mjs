@@ -4,7 +4,9 @@ import sitemap from '@astrojs/sitemap';
 import rehypeKatex from 'rehype-katex';
 import remarkMath from 'remark-math';
 
-const site = process.env.SITE_URL ?? 'https://blog.example.com';
+// 用 || 而不是 ??：GitHub Actions 里没配 SITE_URL 变量时会传空字符串，
+// ?? 不会回退，Astro 拿到空的 site 会在构建时报 "Invalid URL"
+const site = process.env.SITE_URL || 'https://blog.example.com';
 
 // 开发时让 /admin/ 也能直接打开写作后台：
 // Astro 的 dev 服务器只按完整文件名提供 public/ 里的文件，

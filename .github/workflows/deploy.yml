@@ -15,6 +15,9 @@ permissions:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      # 没配这些之前，部署步骤会跳过，工作流只做构建
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +35,7 @@ jobs:
           SITE_URL: ${{ vars.SITE_URL }}
 
       - name: 上传到服务器
+        if: ${{ env.DEPLOY_HOST != '' }}
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.DEPLOY_HOST }}
@@ -44,6 +48,7 @@ jobs:
           rm: true
 
       - name: 切换到新版本
+        if: ${{ env.DEPLOY_HOST != '' }}
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.DEPLOY_HOST }}
@@ -56,3 +61,7 @@ jobs:
             # 只保留最近 5 个版本，方便回滚
             cd /var/www/blog/releases
             ls -1dt */ | tail -n +6 | xargs -r rm -rf
+
+      - name: 提示
+        if: ${{ env.DEPLOY_HOST == '' }}
+        run: echo "::notice::没有配置 DEPLOY_HOST 等 Secrets，本次只构建、不部署。配置方法见 README 的"部署"一节。"

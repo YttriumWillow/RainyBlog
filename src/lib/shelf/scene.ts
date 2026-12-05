@@ -800,12 +800,27 @@ export async function mountShelf3D({
     stage.style.setProperty('--shelf-dim', dimK.toFixed(3));
   }
 
-  /** 对准某一格：聚焦它，并把镜头移过去 */
+  /**
+   * 画面正中对应的、书架正面（z = depth）上的点。
+   * 相机对准的是进深中点（z = zc），而格子、标签、书脊都画在正面这一侧，
+   * 不换算的话聚焦的格子会整体偏右下。
+   */
+  function frontCenter(): { x: number; y: number } {
+    const e = smooth(tiltK);
+    const yaw = yaw3d * e;
+    const pitch = pitch3d * e;
+    const s = (model.depth - zc) / (-Math.cos(yaw) * Math.cos(pitch));
+    return {
+      x: tx + s * -Math.sin(yaw) * Math.cos(pitch),
+      y: ty + s * -Math.sin(pitch),
+    };
+  }
+
+  /** 对准某一格：聚焦它，并把这一格的正面开口放到画面正中 */
   function aimAt(cell: CompartmentModel, x: number) {
     setFocus(cell.id);
-    const cx = nearest(cell.x + cell.w / 2, x);
-    const cy = cell.y + cell.h / 2;
-    if (Math.abs(cx - tx) > 0.4 || Math.abs(cy - ty) > 0.4) animateTo(cx, cy);
+    const p = aimPoint([nearest(cell.x + cell.w / 2, x), cell.y + cell.h / 2, model.depth]);
+    if (Math.abs(p.x - tx) > 0.4 || Math.abs(p.y - ty) > 0.4) animateTo(p.x, p.y);
   }
 
   /** 让世界里的一点 p 落在画面正中（相机对准的是 z = zc 平面上的点） */
@@ -822,35 +837,37 @@ export async function mountShelf3D({
 
   /** 把最靠近中心的格子放到正中（dx / dy：松手时顺着惯性再往前看一点） */
   function settle(dx = 0, dy = 0) {
-    const cell = nearestCell(tx + dx, ty + dy);
-    if (cell) aimAt(cell, tx + dx);
+    const c = frontCenter();
+    const cell = nearestCell(c.x + dx, c.y + dy);
+    if (cell) aimAt(cell, c.x + dx);
   }
 
   function step(dir: PanDir) {
     interacted = true;
     settled = true; // 目标明确，不需要事后再定位
+    const c = frontCenter();
     const rows = model.rows;
     const centers = rows.map((r) => r.y + r.h / 2);
     let ri = 0;
     for (let i = 1; i < centers.length; i++) {
-      if (Math.abs(centers[i] - ty) < Math.abs(centers[ri] - ty)) ri = i;
+      if (Math.abs(centers[i] - c.y) < Math.abs(centers[ri] - c.y)) ri = i;
     }
 
-    let x = tx;
-    let y = ty;
+    let x = c.x;
+    let y = c.y;
     if (dir === 'up' || dir === 'down') {
       // rows[0] 是最上面一层
       y = centers[clamp(ri + (dir === 'up' ? -1 : 1), 0, rows.length - 1)];
     } else {
       const cells = rows[ri].cells;
-      let i = cells.findIndex((c) => tx >= c.x && tx < c.x + c.w);
+      let i = cells.findIndex((cell) => x >= cell.x && x < cell.x + cell.w);
       // 接缝格的 x 越过了周期边界：把 tx 也加上一个周期再找一次
-      if (i < 0) i = cells.findIndex((c) => tx + period >= c.x && tx + period < c.x + c.w);
-      if (i < 0) i = tx < cells[0].x ? 0 : cells.length - 1;
+      if (i < 0) i = cells.findIndex((cell) => x + period >= cell.x && x + period < cell.x + cell.w);
+      if (i < 0) i = x < cells[0].x ? 0 : cells.length - 1;
       const n = cells.length;
       // 书架墙首尾相接：到头绕回另一头
       const target = cells[dir === 'right' ? (i + 1) % n : (i - 1 + n) % n];
-      x = nearest(target.x + target.w / 2, tx);
+      x = nearest(target.x + target.w / 2, x);
     }
 
     const cell = nearestCell(x, y);
@@ -962,7 +979,8 @@ export async function mountShelf3D({
         vy = vy * 0.4 + (d.y / dtp) * 0.6;
         down.lastT = now;
         // 拖动时聚焦跟着画面中心走：只换颜色，不移动镜头、不改缩放
-        const cell = nearestCell(tx, ty);
+        const c = frontCenter();
+        const cell = nearestCell(c.x, c.y);
         setFocus(cell ? cell.id : null);
         dirty = true;
       }

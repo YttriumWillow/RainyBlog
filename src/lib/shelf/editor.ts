@@ -78,13 +78,16 @@ function initEditor(root: HTMLElement) {
   let selected: string | null = null;
   let dirty = false;
   let lastGood: ShelfModel | null = null;
+  let invalid = false; // 当前结构是否不合法（不合法时不让保存，免得把构建搞挂）
 
   /** 用当前的结构和编排重算一遍书架；结构不合法时保留上一版并提示 */
   function build(): ShelfModel {
     try {
       lastGood = buildShelf(payload.posts, { ...payload.config, ...structure, layout }, { categoryUrl });
+      invalid = false;
       return lastGood;
     } catch (error) {
+      invalid = true;
       setStatus(`书架结构不合法：${(error as Error).message}`, 'warn');
       return lastGood ?? buildShelf(payload.posts, payload.config, { categoryUrl });
     }
@@ -258,7 +261,16 @@ function initEditor(root: HTMLElement) {
   stage.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const el = (e.target as Element).closest<SVGAElement>('.shelf-book');
-    if (!el) return;
+    if (!el) {
+      // 按在空处：取消选中。
+      // （不能靠 click 事件：指针捕获之后 click 的目标会变成舞台本身，书就白点了）
+      if (selected) {
+        selected = null;
+        renderStage();
+        renderPanel();
+      }
+      return;
+    }
     e.preventDefault();
     const id = el.dataset.book!;
     drag = { id, x: e.clientX, y: e.clientY, moved: false, ghost: null };
@@ -271,7 +283,7 @@ function initEditor(root: HTMLElement) {
 
   stage.addEventListener('pointermove', (e) => {
     if (!drag) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) {
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
       drag.moved = true;
       const ghost = document.createElement('div');
       ghost.className = 'editor__ghost';
@@ -316,17 +328,8 @@ function initEditor(root: HTMLElement) {
   stage.addEventListener('pointerup', (e) => endDrag(e, false));
   stage.addEventListener('pointercancel', (e) => endDrag(e, true));
 
-  stage.addEventListener('click', (e) => {
-    if ((e.target as Element).closest('.shelf-book')) {
-      e.preventDefault(); // 书是链接，但在管理界面里只用来选中
-      return;
-    }
-    if (selected) {
-      selected = null;
-      renderStage();
-      renderPanel();
-    }
-  });
+  // 书是链接，但在管理界面里只用来选中
+  stage.addEventListener('click', (e) => e.preventDefault());
 
   // ---------- 右侧面板 ----------
 
@@ -617,6 +620,10 @@ function initEditor(root: HTMLElement) {
   });
 
   saveBtn.addEventListener('click', async () => {
+    if (invalid) {
+      setStatus('书架结构还不合法，先修好再保存（现在保存会把线上构建搞挂）', 'warn');
+      return;
+    }
     const token = tokenInput.value.trim() || localStorage.getItem(TOKEN_KEY) || '';
     if (!token) {
       setStatus('先在下面填入 GitHub 令牌', 'warn');
