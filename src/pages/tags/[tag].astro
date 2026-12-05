@@ -1,0 +1,31 @@
+---
+import PostList from '../../components/PostList.astro';
+import Base from '../../layouts/Base.astro';
+import { getPublishedPosts, groupByTag, type Post } from '../../lib/posts';
+
+export async function getStaticPaths() {
+  const posts = await getPublishedPosts();
+  return [...groupByTag(posts).entries()].map(([name, list]) => ({
+    params: { tag: name },
+    props: { name, list },
+  }));
+}
+
+interface Props {
+  name: string;
+  list: Post[];
+}
+
+const { name, list } = Astro.props;
+---
+
+<Base title={`标签：${name}`} description={`带有「${name}」标签的文章。`}>
+  <div class="wrap">
+    <div class="page-head">
+      <p class="eyebrow"><a href="/tags/">标签</a> / {name}</p>
+      <h1>{name}</h1>
+      <p>共 {list.length} 篇。</p>
+    </div>
+    <PostList posts={list} />
+  </div>
+</Base>

@@ -1,0 +1,404 @@
+/* =========================================================
+   书架（主页）
+   ========================================================= */
+
+.home {
+  padding-block: 1rem 0;
+}
+
+/* 舞台：一扇看向书架墙的窗。有 WebGL 时由画布铺满；否则显示静态线稿 */
+.shelf__stage {
+  position: relative;
+  container-type: size;
+  width: 100%;
+  height: clamp(360px, 68vh, 760px);
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 静态 2D 线稿：按内容区的宽高比居中放进舞台 */
+.shelf__flat {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  container-type: inline-size;
+  width: min(100cqw, calc(100cqh * var(--shelf-aspect, 1)));
+  aspect-ratio: var(--shelf-aspect, 1);
+}
+
+.shelf[data-engine='webgl'] .shelf__flat {
+  display: none;
+}
+
+.shelf__svg,
+.shelf__labels {
+  position: absolute;
+  inset: 0;
+}
+
+.shelf__svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 线宽随书架大小缩放：小屏幕上细一点，才不会糊成一片 */
+.shelf__svg {
+  --lw: clamp(0.62px, 0.19cqw, 1px);
+}
+
+.shelf__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  outline: none;
+  transition: opacity 0.35s var(--ease);
+}
+
+.shelf__stage[data-loading] .shelf__canvas {
+  opacity: 0;
+}
+
+/* ---------- 线条 ---------- */
+.shelf-board {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: calc(var(--lw) * 1.5);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.shelf-board--shelf,
+.shelf-board--slant {
+  stroke-width: calc(var(--lw) * 1.3);
+}
+
+.shelf-decor {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: calc(var(--lw) * 1.1);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.shelf-decor--solid {
+  fill: var(--paper);
+}
+
+.shelf-book {
+  cursor: pointer;
+  outline: none;
+}
+
+.shelf-book__body {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: calc(var(--lw) * 1.15);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  transition:
+    stroke 0.15s var(--ease),
+    fill 0.15s var(--ease);
+}
+
+.shelf-book__band {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: var(--lw);
+  vector-effect: non-scaling-stroke;
+}
+
+.shelf-book__title {
+  fill: var(--ink-2);
+  font-family: var(--font-serif);
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+  transition: fill 0.15s var(--ease);
+}
+
+.shelf-book:hover .shelf-book__body,
+.shelf-book:focus-visible .shelf-book__body,
+.shelf-book[data-active] .shelf-book__body {
+  stroke: var(--accent);
+  stroke-width: calc(var(--lw) * 1.8);
+  fill: var(--accent-soft);
+}
+
+.shelf-book:hover .shelf-book__title,
+.shelf-book:focus-visible .shelf-book__title,
+.shelf-book[data-active] .shelf-book__title {
+  fill: var(--accent-ink);
+}
+
+/* ---------- 格子标签 ---------- */
+.shelf__labels {
+  pointer-events: none;
+}
+
+.shelf__label {
+  position: absolute;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45em;
+  font-size: clamp(9px, 0.9cqw, 14px);
+  line-height: 1.2;
+  color: var(--ink-3);
+  text-decoration: none;
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: color 0.15s var(--ease);
+}
+
+.shelf__label span:first-child {
+  letter-spacing: 0.08em;
+}
+
+.shelf__label-count {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+}
+
+.shelf__label:hover,
+.shelf__label[data-active] {
+  color: var(--accent);
+}
+
+/* ---------- 方向按钮 ---------- */
+.shelf__pads {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 0.9rem;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(3, 2.1rem);
+  grid-template-rows: repeat(3, 2.1rem);
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s var(--ease);
+}
+
+/* 鼠标靠近右下角（或键盘焦点落在按钮上）才出现：浏览以拖动为主 */
+.shelf__stage[data-pads] .shelf__pads,
+.shelf__pads:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.shelf__pads button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  border: var(--hair) solid var(--rule-soft);
+  color: var(--ink-2);
+  transition:
+    color 0.15s var(--ease),
+    border-color 0.15s var(--ease),
+    background 0.15s var(--ease);
+}
+
+.shelf__pads button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+.shelf__pads [data-pan='up'] {
+  grid-area: 1 / 2;
+}
+
+.shelf__pads [data-pan='left'] {
+  grid-area: 2 / 1;
+}
+
+.shelf__pads [data-pan='home'] {
+  grid-area: 2 / 2;
+}
+
+.shelf__pads [data-pan='right'] {
+  grid-area: 2 / 3;
+}
+
+.shelf__pads [data-pan='down'] {
+  grid-area: 3 / 2;
+}
+
+.shelf[data-engine='none'] .shelf__pads,
+.shelf[data-engine='svg'] .shelf__pads {
+  display: none;
+}
+
+/* ---------- 信息卡 ---------- */
+.shelf__card {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: min(17rem, 78%);
+  padding: 0.6rem 0.85rem 0.65rem;
+  background: var(--paper);
+  border: var(--hair) solid var(--rule);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.14s var(--ease),
+    visibility 0.14s;
+}
+
+.shelf__card[data-open] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.shelf__card[data-pinned] {
+  pointer-events: auto;
+}
+
+.shelf__card-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.shelf__card-meta {
+  margin: 0.2rem 0 0;
+  color: var(--ink-3);
+  font-size: 0.74rem;
+}
+
+.shelf__card-desc {
+  margin: 0.5rem 0 0;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.shelf__card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+}
+
+.shelf__card-tags span {
+  padding: 0 0.45rem;
+  border: var(--hair) solid var(--rule-soft);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  color: var(--ink-2);
+}
+
+.shelf__card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.8rem;
+}
+
+.shelf__card-link:hover {
+  text-decoration: underline;
+}
+
+/* ---------- 底部说明与视图切换 ---------- */
+.shelf__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-top: 0.6rem;
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}
+
+.shelf__hint {
+  margin: 0;
+}
+
+.shelf__switch {
+  display: inline-flex;
+  gap: 0.9rem;
+  margin-left: auto;
+}
+
+.shelf__switch button {
+  position: relative;
+  padding: 0.15rem 0;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.06em;
+  transition: color 0.15s var(--ease);
+}
+
+.shelf__switch button::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1.5px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform 0.2s var(--ease);
+}
+
+.shelf__switch button:hover {
+  color: var(--ink);
+}
+
+.shelf__switch button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.shelf__switch button[aria-pressed='true']::after {
+  transform: scaleX(1);
+}
+
+.shelf__switch button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- 手机上书架只占一小块，下方补一个最近更新列表 ---------- */
+.home__recent {
+  display: none;
+  margin-top: 2.5rem;
+}
+
+.home__recent h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.05rem;
+}
+
+@media (max-width: 720px) {
+  .shelf__stage {
+    height: clamp(300px, 52vh, 460px);
+  }
+
+  .shelf__bar {
+    font-size: 0.74rem;
+  }
+
+  .home__recent {
+    display: block;
+  }
+}

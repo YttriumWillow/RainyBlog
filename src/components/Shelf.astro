@@ -1,0 +1,95 @@
+---
+import '../styles/shelf.css';
+import Icon from './Icon.astro';
+import { shelfConfig } from '../data/shelf';
+import { buildShelf } from '../lib/shelf/layout';
+import { renderShelfSvg, shelfBounds } from '../lib/shelf/svg';
+import type { PostInput } from '../lib/shelf/types';
+import { categoryUrl, countWords, getPublishedPosts, postUrl } from '../lib/posts';
+
+const posts = await getPublishedPosts();
+const inputs: PostInput[] = posts.map((post) => ({
+  id: post.id,
+  title: post.data.title,
+  url: postUrl(post),
+  category: post.data.category,
+  date: post.data.date.toISOString(),
+  words: countWords(post.body ?? ''),
+  tags: post.data.tags,
+  description: post.data.description,
+  book: post.data.book,
+}));
+
+const model = buildShelf(inputs, shelfConfig, { categoryUrl });
+const bounds = shelfBounds(model);
+const svg = renderShelfSvg(model);
+const json = JSON.stringify(model).replace(/</g, '\\u003c');
+
+const labels = model.compartments.filter((c) => c.category && c.url);
+const pct = (value: number, total: number) => `${((value / total) * 100).toFixed(3)}%`;
+const leftPct = (x: number) => pct(x - bounds.minX, bounds.width);
+const topPct = (y: number) => pct(bounds.minY + bounds.height - y, bounds.height);
+---
+
+<section class="shelf" data-shelf>
+  <div
+    class="shelf__stage"
+    data-view="2d"
+    style={`--shelf-aspect:${(bounds.width / bounds.height).toFixed(4)}`}
+  >
+    <div class="shelf__flat">
+      <div class="shelf__svg" set:html={svg} />
+
+      <div class="shelf__labels">
+        {
+          labels.map((c) => (
+            <a
+              class="shelf__label"
+              href={c.url}
+              data-cell={c.id}
+              style={`left:${leftPct(c.x + 1.4)};top:${topPct(c.y + c.h - 1.1)};`}
+            >
+              <span>{c.label}</span>
+              <span class="shelf__label-count">{c.count}</span>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+
+    <canvas class="shelf__canvas" hidden aria-hidden="true"></canvas>
+    <div class="shelf__card" role="status" aria-live="polite"></div>
+
+    <div class="shelf__pads" role="group" aria-label="浏览书架">
+      <button type="button" data-pan="up" aria-label="上一层" title="上一层（↑）">
+        <Icon name="chevron-up" />
+      </button>
+      <button type="button" data-pan="left" aria-label="左边一格" title="左边一格（←）">
+        <Icon name="chevron-left" />
+      </button>
+      <button type="button" data-pan="home" aria-label="回到书架中央" title="回到书架中央（Home）">
+        <Icon name="target" />
+      </button>
+      <button type="button" data-pan="right" aria-label="右边一格" title="右边一格（→）">
+        <Icon name="chevron-right" />
+      </button>
+      <button type="button" data-pan="down" aria-label="下一层" title="下一层（↓）">
+        <Icon name="chevron-down" />
+      </button>
+    </div>
+  </div>
+
+  <div class="shelf__bar">
+    <p class="shelf__hint">点一本书，把它抽出来</p>
+    <div class="shelf__switch" role="group" aria-label="书架视图">
+      <button type="button" data-view-btn="3d" aria-pressed="false">3D</button>
+      <button type="button" data-view-btn="2d" aria-pressed="true">2D</button>
+    </div>
+  </div>
+
+  <script type="application/json" data-shelf-model is:inline set:html={json} />
+</section>
+
+<script>
+  import '../lib/shelf/client';
+</script>

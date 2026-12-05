@@ -1,0 +1,58 @@
+name: 部署
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: 构建
+        run: npm run build
+        env:
+          # 仓库变量 SITE_URL，例如 https://blog.example.com
+          SITE_URL: ${{ vars.SITE_URL }}
+
+      - name: 上传到服务器
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          source: dist/*
+          target: /var/www/blog/releases/${{ github.sha }}
+          strip_components: 1
+          rm: true
+
+      - name: 切换到新版本
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          script: |
+            set -e
+            ln -sfn /var/www/blog/releases/${{ github.sha }} /var/www/blog/current
+            # 只保留最近 5 个版本，方便回滚
+            cd /var/www/blog/releases
+            ls -1dt */ | tail -n +6 | xargs -r rm -rf

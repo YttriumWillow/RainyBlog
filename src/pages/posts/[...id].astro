@@ -1,0 +1,103 @@
+---
+import { render } from 'astro:content';
+import Icon from '../../components/Icon.astro';
+import Toc from '../../components/Toc.astro';
+import Base from '../../layouts/Base.astro';
+import {
+  categoryUrl,
+  countWords,
+  formatDate,
+  getPublishedPosts,
+  postUrl,
+  readingMinutes,
+  tagUrl,
+  type Post,
+} from '../../lib/posts';
+
+export async function getStaticPaths() {
+  const posts = await getPublishedPosts();
+  return posts.map((post) => ({ params: { id: post.id }, props: { post } }));
+}
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const { Content, headings } = await render(post);
+const words = countWords(post.body ?? '');
+const minutes = readingMinutes(words);
+
+const all = await getPublishedPosts();
+const index = all.findIndex((p) => p.id === post.id);
+const newer = all[index - 1];
+const older = all[index + 1];
+---
+
+<Base
+  title={post.data.title}
+  description={post.data.description}
+  ogType="article"
+  publishedTime={post.data.date}
+>
+  <div class="article-shell wrap">
+    <article class="article" data-pagefind-body>
+      <a class="article__back" href="/">
+        <Icon name="arrow-left" />
+        回到书架
+      </a>
+
+      <header class="article__header">
+        <h1 class="article__title">{post.data.title}</h1>
+        <div class="article__meta">
+          <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+          <span class="dot"></span>
+          <a href={categoryUrl(post.data.category)}>{post.data.category}</a>
+          <span class="dot"></span>
+          <span>{words} 字</span>
+          <span class="dot"></span>
+          <span>约 {minutes} 分钟读完</span>
+        </div>
+        {post.data.description && <p class="article__desc">{post.data.description}</p>}
+      </header>
+
+      <div class="prose">
+        <Content />
+      </div>
+
+      <footer class="article__footer">
+        {
+          post.data.tags.length > 0 && (
+            <div class="article__tags">
+              {post.data.tags.map((tag) => (
+                <a class="tag" href={tagUrl(tag)}>
+                  {tag}
+                </a>
+              ))}
+            </div>
+          )
+        }
+        {
+          (newer || older) && (
+            <nav class="pager" aria-label="上下篇文章">
+              {newer && (
+                <a class="pager__item pager__item--prev" href={postUrl(newer)}>
+                  <span class="pager__label">较新</span>
+                  <span class="pager__title">{newer.data.title}</span>
+                </a>
+              )}
+              {older && (
+                <a class="pager__item pager__item--next" href={postUrl(older)}>
+                  <span class="pager__label">较早</span>
+                  <span class="pager__title">{older.data.title}</span>
+                </a>
+              )}
+            </nav>
+          )
+        }
+      </footer>
+    </article>
+
+    {headings.length > 1 && <Toc headings={headings} />}
+  </div>
+</Base>

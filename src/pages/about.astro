@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro';
+import { site } from '../data/site';
+---
+
+<Base title="关于" description={`关于 ${site.title}。`}>
+  <div class="wrap">
+    <div class="page-head">
+      <p class="eyebrow">关于</p>
+      <h1>关于</h1>
+    </div>
+    <div class="prose" style="max-width: var(--measure);">
+      <p>这里放你的自我介绍。改这个文件就行：<code>src/pages/about.astro</code>。</p>
+      <p>
+        这个博客的写法是：文章用 Markdown 写，公式用 LaTeX，需要时直接写 HTML 标签。写完之后它们会变成书架上的一本本书。
+      </p>
+    </div>
+  </div>
+</Base>

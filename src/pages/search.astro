@@ -1,0 +1,48 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="搜索" description="搜索文章。">
+  <div class="wrap">
+    <div class="page-head">
+      <p class="eyebrow">搜索</p>
+      <h1>搜索</h1>
+      <p>按标题、正文和标签查找文章。</p>
+    </div>
+    <div id="search" class="search"></div>
+  </div>
+
+  <link rel="stylesheet" href="/pagefind/pagefind-ui.css" />
+  <script is:inline src="/pagefind/pagefind-ui.js"></script>
+  <script is:inline>
+    (() => {
+      const mount = () => {
+        const el = document.getElementById('search');
+        if (!el) return;
+        if (typeof window.PagefindUI === 'undefined') {
+          el.innerHTML =
+            '<p class="search-note">搜索索引只在构建后生成，本地开发时不可用。请运行 <code>npm run build && npm run preview</code>。</p>';
+          return;
+        }
+        new window.PagefindUI({
+          element: '#search',
+          showSubResults: true,
+          translations: {
+            placeholder: '搜索文章…',
+            clear_search: '清除',
+            load_more: '加载更多结果',
+            search_label: '搜索文章',
+            zero_results: '没有找到「[SEARCH_TERM]」',
+            one_result: '「[SEARCH_TERM]」有 [COUNT] 个结果',
+            many_results: '「[SEARCH_TERM]」有 [COUNT] 个结果',
+          },
+        });
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', mount);
+      } else {
+        mount();
+      }
+    })();
+  </script>
+</Base>

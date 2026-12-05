@@ -1,0 +1,31 @@
+# 写作后台的 OAuth 中转服务。
+# 部署：把 server.mjs 放到 /opt/blog-auth/，本文件放到 /etc/systemd/system/，
+# 密钥写到 /etc/blog-auth.env（权限 600），然后：
+#   sudo systemctl daemon-reload && sudo systemctl enable --now blog-auth
+
+[Unit]
+Description=Blog CMS OAuth proxy
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/blog-auth
+EnvironmentFile=/etc/blog-auth.env
+ExecStart=/usr/bin/node /opt/blog-auth/server.mjs
+Restart=on-failure
+RestartSec=3
+
+# 收紧权限：除了读自己的脚本，什么都不需要
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

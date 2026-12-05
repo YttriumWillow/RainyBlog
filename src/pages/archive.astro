@@ -1,0 +1,36 @@
+---
+import PostList from '../components/PostList.astro';
+import Base from '../layouts/Base.astro';
+import { getPublishedPosts, type Post } from '../lib/posts';
+
+const posts = await getPublishedPosts();
+const byYear = new Map<number, Post[]>();
+for (const post of posts) {
+  const year = post.data.date.getFullYear();
+  const list = byYear.get(year);
+  if (list) list.push(post);
+  else byYear.set(year, [post]);
+}
+const years = [...byYear.entries()].sort((a, b) => b[0] - a[0]);
+---
+
+<Base title="归档" description="按年份排列的全部文章。">
+  <div class="wrap">
+    <div class="page-head">
+      <p class="eyebrow">全部文章</p>
+      <h1>归档</h1>
+      <p>共 {posts.length} 篇。</p>
+    </div>
+    {
+      years.map(([year, list]) => (
+        <section class="year-group">
+          <h2>
+            {year}
+            <span>{list.length} 篇</span>
+          </h2>
+          <PostList posts={list} />
+        </section>
+      ))
+    }
+  </div>
+</Base>

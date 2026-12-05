@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.astro/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+npm-debug.log*
+# 写作后台的第三方包由 scripts/vendor-cms.mjs 在构建前生成
+public/admin/sveltia-cms.js
+public/admin/chunks/
+
+# 服务器私钥等敏感文件，绝不上传
+keys/
+*.pem

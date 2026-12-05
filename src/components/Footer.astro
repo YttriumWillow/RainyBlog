@@ -1,0 +1,21 @@
+---
+import { site } from '../data/site';
+
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer" data-pagefind-ignore>
+  <div class="wrap site-footer__inner">
+    <span>© {year} {site.author}</span>
+    <span class="site-footer__spacer"></span>
+    {
+      site.links.github && (
+        <a href={site.links.github} rel="me noopener" target="_blank">
+          GitHub
+        </a>
+      )
+    }
+    <a href="/rss.xml">RSS</a>
+    <a href="/admin/">写作后台</a>
+  </div>
+</footer>

@@ -1,0 +1,56 @@
+---
+interface Heading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  headings: Heading[];
+}
+
+const { headings } = Astro.props;
+const items = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+<nav class="toc" aria-label="目录">
+  <p class="toc__title">目录</p>
+  <ul>
+    {
+      items.map((h) => (
+        <li>
+          <a href={`#${h.slug}`} class:list={[h.depth === 3 && 'depth-3']}>
+            {h.text}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>
+
+<script>
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a')];
+  if (links.length > 0) {
+    const byId = new Map(links.map((link) => [decodeURIComponent(link.hash.slice(1)), link]));
+    const targets = [...byId.keys()]
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => !!el);
+
+    const setCurrent = (id: string | null) => {
+      for (const link of links) {
+        const active = link.hash.slice(1) === id;
+        if (active) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting);
+        if (visible.length > 0) setCurrent(visible[0].target.id);
+      },
+      { rootMargin: '-12% 0px -70% 0px', threshold: 0 },
+    );
+    targets.forEach((el) => observer.observe(el));
+  }
+</script>
