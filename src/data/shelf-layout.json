@@ -149,6 +149,8 @@
       "demo-06-how-to-read",
       "demo-05-design-of-design"
     ],
+    "cell-7": [],
+    "cell-8": [],
     "essay": [
       "demo-07-slow-down",
       "demo-08-rainy-bookstore"
@@ -174,6 +176,12 @@
       "pose": "lean",
       "band": true
     },
+    "demo-02-eigenvalues": {
+      "height": 0.796,
+      "thickness": 2.434,
+      "pose": "upright",
+      "band": true
+    },
     "demo-06-how-to-read": {
       "height": 0.636,
       "thickness": 2.128,
@@ -186,12 +194,6 @@
       "pose": "upright",
       "band": true
     },
-    "demo-02-eigenvalues": {
-      "height": 0.796,
-      "thickness": 2.434,
-      "pose": "upright",
-      "band": true
-    },
     "demo-07-slow-down": {
       "height": 0.624,
       "thickness": 2.121,
@@ -201,7 +203,7 @@
     "demo-08-rainy-bookstore": {
       "height": 0.877,
       "thickness": 2.34,
-      "pose": "upright",
+      "pose": "flat",
       "band": true
     },
     "demo-09-pour-over": {
