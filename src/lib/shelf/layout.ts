@@ -5,7 +5,7 @@
  * 书架是一面"墙"：中间是放文章的内容区，两侧各接一串空格子，
  * 整面墙首尾相接（平移到头会回到另一头），所以它可以无限宽。
  * 为了让接缝看不出来，墙的宽度是空格子宽度的偶数倍，
- * 接缝处也放一条和别处一模一样的竖隔板。
+ * 接缝处不放竖隔板，横隔板连成一整块。
  */
 import { buildDecor } from './decor';
 import { clamp, hashString, mulberry32 } from './random';
@@ -37,6 +37,8 @@ interface Rect {
 interface CellRect extends Rect {
   id: string;
   open?: ('left' | 'right')[];
+  /** 接缝处的那一格：x 越过周期边界，左右两半在模型里是同一格 */
+  seam?: boolean;
 }
 
 type Span = [number, number];
@@ -88,8 +90,20 @@ function deriveBoards(cells: CellRect[], W: number, H: number, t: number): Rect[
     const bottom = c.y - t;
     const right = c.x + c.w;
     const left = c.x - t;
-    if (top > EPS && top + t <= H + EPS) add(hLevels, top, c.x, right);
-    if (bottom >= -EPS && bottom + t < H - EPS) add(hLevels, bottom, c.x, right);
+    // 横隔板是一整块：格子的左右两边各向外多画一块板厚，跨过竖隔板连起来
+    const h0 = Math.max(0, c.x - t);
+    const h1 = Math.min(W, right + t);
+    if (top > EPS && top + t <= H + EPS) add(hLevels, top, h0, h1);
+    if (bottom >= -EPS && bottom + t < H - EPS) add(hLevels, bottom, h0, h1);
+    if (c.seam) {
+      // 接缝格越过周期边界：横板要把绕回开头的那一段也补上；
+      // 它两侧的竖隔板由邻格提供，这里不能再画一遍
+      if (right > W + EPS) {
+        if (top > EPS && top + t <= H + EPS) add(hLevels, top, 0, right - W);
+        if (bottom >= -EPS && bottom + t < H - EPS) add(hLevels, bottom, 0, right - W);
+      }
+      continue;
+    }
     // 紧贴两端侧板的竖隔板不画：侧板本身就在那儿
     if (!c.open?.includes('right') && right > EPS && right + t < W - EPS) add(vLevels, right, c.y, c.y + c.h);
     if (!c.open?.includes('left') && left > EPS && left + t < W - EPS) add(vLevels, left, c.y, c.y + c.h);
@@ -408,27 +422,39 @@ export function buildShelf(posts: PostInput[], config: ShelfConfig, options: She
   const nicheRect: CellRect = { id: niche.id, x: marginW + L + t, y: 0, w: niche.w, h: H };
 
   // 内容两侧的空格子。每行的竖隔板错开一点，避免看起来像表格。
-  // 最左边一格从 0 开始、最右边一格到 period 结束，接缝处另放一条竖隔板。
+  // 竖隔板排在一个均匀的网格上（每格 emptyW 宽），所以接缝两侧的格子正好对上；
+  // 贴着周期边界的那一格是完整的一格，只是 x 越过了边界，接缝处不放竖隔板。
   const empties: CellRect[] = [];
   rows.forEach((row, ri) => {
     const stagger = (((ri * 0.37) % 1) - 0.5) * 0.56;
+    const n = Math.round(period / emptyW);
     const cuts: number[] = [];
-    for (let k = 0; ; k++) {
+    for (let k = 0; k < n; k++) {
       const x = (k + 0.5 + stagger) * emptyW;
-      if (x >= period - MIN_CELL) break;
-      if (x < MIN_CELL) continue;
       if (x < marginW - t - MIN_CELL || x > contentMax + t + MIN_CELL) cuts.push(x);
     }
-    const cells = (bounds: number[], side: string) => {
-      for (let i = 0; i < bounds.length - 1; i++) {
-        const a = i === 0 ? bounds[0] : bounds[i] + t / 2;
-        const b = i === bounds.length - 2 ? bounds[bounds.length - 1] : bounds[i + 1] - t / 2;
-        if (b - a < 2) continue;
-        empties.push({ id: `empty:${ri}:${side}${i}`, x: a, y: rowYs[ri], w: b - a, h: row.h });
-      }
+    const left = cuts.filter((x) => x < marginW);
+    const right = cuts.filter((x) => x > contentMax);
+
+    const span = (from: number, to: number, id: string, seam = false) => {
+      if (to - from < 2) return;
+      empties.push({ id, x: from, y: rowYs[ri], w: to - from, h: row.h, seam });
     };
-    cells([0, ...cuts.filter((x) => x < marginW), marginW - t], 'l');
-    cells([contentMax + t, ...cuts.filter((x) => x > contentMax), period], 'r');
+
+    // 左侧：第一条竖隔板之后到内容区
+    left.forEach((c, i) => {
+      const to = i + 1 < left.length ? left[i + 1] - t / 2 : marginW - t;
+      span(c + t / 2, to, `empty:${ri}:l${i}`);
+    });
+    // 右侧：内容区到最后一条竖隔板
+    right.forEach((c, i) => {
+      const from = i === 0 ? contentMax + t : right[i - 1] + t / 2;
+      span(from, c - t / 2, `empty:${ri}:r${i}`);
+    });
+    // 接缝格：右半边 + 左半边合成一格
+    const seamFrom = (right.at(-1) ?? contentMax + t) + t / 2;
+    const seamTo = (left[0] ?? marginW - t) - t / 2 + period;
+    span(seamFrom, seamTo, `empty:${ri}:seam`, true);
   });
 
   // 摆书、摆固定装饰
@@ -589,19 +615,6 @@ export function buildShelf(posts: PostInput[], config: ShelfConfig, options: She
       role: 'slant',
     });
   }
-  // 接缝处的竖隔板：和别的隔板一样宽、一样位置，首尾相接时才看不出边界
-  rows.forEach((row, ri) => {
-    boards.push({
-      x: -t / 2,
-      y: rowYs[ri] + row.h / 2,
-      z: D / 2,
-      w: t,
-      h: row.h,
-      d: D,
-      rotZ: 0,
-      role: 'shelf',
-    });
-  });
   // 顶板和底板正好铺满一个周期，左右两份副本首尾相接
   boards.push(
     { x: period / 2, y: H + f / 2, z: D / 2, w: period, h: f, d: D, rotZ: 0, role: 'frame' },

@@ -13,12 +13,6 @@ type Engine = 'none' | 'webgl' | 'svg';
 
 const VIEW_KEY = 'shelf-view';
 
-const HINTS: Record<View | 'svg', string> = {
-  '3d': '拖动平移 · 松手自动对准格子 · 方向键逐格 · 点一本书把它抽出来',
-  '2d': '拖动平移 · 松手自动对准格子 · 方向键逐格 · 点一本书查看',
-  svg: '点一本书，查看内容',
-};
-
 const root = document.querySelector<HTMLElement>('[data-shelf]');
 if (root) initShelf(root);
 
@@ -29,7 +23,6 @@ function initShelf(root: HTMLElement) {
   const labels = root.querySelector<HTMLElement>('.shelf__labels')!;
   const canvas = root.querySelector<HTMLCanvasElement>('.shelf__canvas')!;
   const card = root.querySelector<HTMLElement>('.shelf__card')!;
-  const hint = root.querySelector<HTMLElement>('.shelf__hint')!;
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-view-btn]')];
   const pads = [...root.querySelectorAll<HTMLButtonElement>('[data-pan]')];
   const padsEl = root.querySelector<HTMLElement>('.shelf__pads')!;
@@ -215,7 +208,6 @@ function initShelf(root: HTMLElement) {
   function paint() {
     root.dataset.engine = engine;
     stage.dataset.view = view;
-    hint.textContent = HINTS[engine === 'webgl' ? view : 'svg'];
     for (const btn of buttons) {
       btn.setAttribute('aria-pressed', String(btn.dataset.viewBtn === view));
       if (btn.dataset.viewBtn === '3d') {

@@ -174,9 +174,9 @@
   color: var(--accent);
 }
 
-/* 自动定位时：只留当前这一格的标签是清楚的 */
+/* 自动定位时：只留当前这一格的标签是清楚的；滚轮拉远看总览时虚化逐渐取消 */
 .shelf__label[data-dim] {
-  opacity: 0.3;
+  opacity: calc(1 - 0.7 * var(--shelf-dim, 1));
 }
 
 .shelf__label[data-focus] {
@@ -362,14 +362,6 @@
   padding-right: 1rem;
 }
 
-.shelf__hint {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .shelf__links {
   display: inline-flex;
   align-items: center;
@@ -443,10 +435,6 @@
 }
 
 @media (max-width: 720px) {
-  .shelf__hint {
-    display: none; /* 手机上方向按钮常驻，说明可以省掉 */
-  }
-
   .home__recent {
     display: block;
   }

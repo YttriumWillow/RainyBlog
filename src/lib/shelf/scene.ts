@@ -38,7 +38,14 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { clamp } from './random';
 import { fitTitle, hasCJK, spineFontSize, toVertical } from './text';
-import type { BookModel, CompartmentModel, DecorPart, ShelfModel, Vec3 } from './types';
+import type {
+  BoardModel,
+  BookModel,
+  CompartmentModel,
+  DecorPart,
+  ShelfModel,
+  Vec3,
+} from './types';
 
 export interface Anchor {
   /** 相对舞台左上角的像素坐标 */
@@ -116,6 +123,41 @@ function boxEdges(w: number, h: number, d: number): number[] {
     const a = e[i] * 3;
     const b = e[i + 1] * 3;
     out.push(c[a], c[a + 1], c[a + 2], c[b], c[b + 1], c[b + 2]);
+  }
+  return out;
+}
+
+/**
+ * 隔板的棱。
+ * - 横隔板是一整块：两端落在周期边界上时不画端面（那里和左右副本接在一起）。
+ * - 竖隔板的上下两端都藏在横板里，只画四条竖棱。
+ */
+function boardEdges(b: BoardModel, period: number): number[] {
+  if (b.rotZ !== 0 || b.role === 'leg') return boxEdges(b.w, b.h, b.d);
+  const x = b.w / 2;
+  const y = b.h / 2;
+  const z = b.d / 2;
+  if (b.w <= b.h) {
+    return [
+      -x, -y, -z, -x, y, -z, x, -y, -z, x, y, -z,
+      -x, -y, z, -x, y, z, x, -y, z, x, y, z,
+    ];
+  }
+  const out = [
+    -x, y, -z, x, y, -z, -x, y, z, x, y, z,
+    -x, -y, -z, x, -y, -z, -x, -y, z, x, -y, z,
+  ];
+  if (b.x - x > 0.01) {
+    out.push(
+      -x, y, -z, -x, y, z, -x, -y, -z, -x, -y, z,
+      -x, -y, -z, -x, y, -z, -x, -y, z, -x, y, z,
+    );
+  }
+  if (b.x + x < period - 0.01) {
+    out.push(
+      x, y, -z, x, y, z, x, -y, -z, x, -y, z,
+      x, -y, -z, x, y, -z, x, -y, z, x, y, z,
+    );
   }
   return out;
 }
@@ -295,7 +337,7 @@ export async function mountShelf3D({
     accent: new Color(),
     accentInk: new Color(),
     paper: new Color(),
-    dim: new Color(),
+    dimNow: new Color(), // 当前虚化强度下的线条颜色
   };
 
   /** 静态线条（隔板、装饰）：聚焦时在正常材质和虚化材质之间切换 */
@@ -454,7 +496,7 @@ export async function mountShelf3D({
       const occ = new Mesh(unitBox, occluder);
       occ.scale.set(b.w, b.h, b.d);
       const strong = b.role === 'frame' || b.role === 'leg';
-      const lines = fatLines(boxEdges(b.w, b.h, b.d), strong ? mats.frame : mats.shelf);
+      const lines = fatLines(boardEdges(b, period), strong ? mats.frame : mats.shelf);
       lineRefs.push({
         obj: lines,
         cell: null,
@@ -560,7 +602,7 @@ export async function mountShelf3D({
     const dim = isDim(n.cell);
     n.edge.material = n.active ? mats.active : dim ? mats.dimBook : mats.book;
     if (n.band) n.band.material = dim ? mats.dimBand : mats.band;
-    n.labelMat.color.copy(n.active ? colors.accentInk : dim ? colors.dim : colors.ink2);
+    n.labelMat.color.copy(n.active ? colors.accentInk : dim ? colors.dimNow : colors.ink2);
   }
 
   // ---------- 主题 ----------
@@ -574,18 +616,13 @@ export async function mountShelf3D({
     colors.accent.set(read('--accent'));
     colors.accentInk.set(read('--accent-ink'));
     colors.paper.set(read('--paper'));
-    colors.dim.copy(colors.ink).lerp(colors.paper, DIM);
     mats.frame.color.copy(colors.ink);
     mats.shelf.color.copy(colors.ink);
     mats.book.color.copy(colors.ink);
     mats.decor.color.copy(colors.ink);
     mats.band.color.copy(colors.ink3);
     mats.active.color.copy(colors.accent);
-    mats.dimFrame.color.copy(colors.dim);
-    mats.dimShelf.color.copy(colors.dim);
-    mats.dimBook.color.copy(colors.dim);
-    mats.dimDecor.color.copy(colors.dim);
-    mats.dimBand.color.copy(colors.dim);
+    applyDim();
     applyFocus();
   }
 
@@ -637,6 +674,11 @@ export async function mountShelf3D({
   let interacted = false; // 用户动过书架之后才开始自动定位
   let settled = true; // 这一段静止里是否已经定位过
   let settleTimer = 0;
+  // 滚轮缩放
+  const viewHMin = viewH0 * 0.45; // 最多放大到多大
+  const viewHMax = Math.max(viewH0 * 1.15, model.height + 10); // 最多缩小到能看全整座书架
+  let zoomUser = 1; // 用户用滚轮调过的倍率（1 = 跟随自动聚焦的缩放）
+  let dimK = 1; // 虚化强度：滚轮拉远看总览时逐渐取消
 
   function placeCamera() {
     const e = smooth(tiltK);
@@ -722,13 +764,40 @@ export async function mountShelf3D({
   function setFocus(id: string | null) {
     if (id === focusId) return;
     focusId = id;
-    const cell = id ? cellById.get(id) : null;
-    // 普通格子放大到约占画面高度的三分之二；通高的大格子反而要缩小，才看得全
-    viewHGoal = cell
-      ? clamp(cell.h * 1.5, viewH0 * 0.6, Math.max(viewH0 * 0.9, cell.h + 6))
-      : viewH0;
     applyFocus();
+    updateZoom();
     dirty = true;
+  }
+
+  /** 自动聚焦时该用多大的视口高度：普通格子放大到约占画面三分之二，通高的大格子反而要缩小才看得全 */
+  function autoViewH(): number {
+    const cell = focusId ? cellById.get(focusId) : null;
+    if (!cell) return viewH0;
+    return clamp(cell.h * 1.5, viewH0 * 0.6, Math.max(viewH0 * 0.9, cell.h + 6));
+  }
+
+  /** 目标缩放 = 自动聚焦的缩放 × 用户滚轮调过的倍率；拉远看总览时虚化逐渐取消 */
+  function updateZoom() {
+    const auto = autoViewH();
+    zoomUser = clamp(zoomUser, viewHMin / auto, viewHMax / auto);
+    viewHGoal = auto * zoomUser;
+    const k = focusId ? clamp(1 - (zoomUser - 1) / 0.4, 0, 1) : 0;
+    if (Math.abs(k - dimK) > 0.004) {
+      dimK = k;
+      applyDim();
+    }
+  }
+
+  /** 虚化强度变了：调浅色线条的颜色和标签的透明度 */
+  function applyDim() {
+    colors.dimNow.copy(colors.ink).lerp(colors.paper, DIM * dimK);
+    mats.dimFrame.color.copy(colors.dimNow);
+    mats.dimShelf.color.copy(colors.dimNow);
+    mats.dimBook.color.copy(colors.dimNow);
+    mats.dimDecor.color.copy(colors.dimNow);
+    mats.dimBand.color.copy(colors.dimNow);
+    for (const n of nodes) paintNode(n);
+    stage.style.setProperty('--shelf-dim', dimK.toFixed(3));
   }
 
   /** 对准某一格：聚焦它，并把镜头移过去 */
@@ -751,10 +820,10 @@ export async function mountShelf3D({
     return { x: p[0] - s * dx, y: p[1] - s * dy };
   }
 
-  /** 画面停下来之后：把最靠近中心的格子放到正中 */
-  function settle() {
-    const cell = nearestCell(tx, ty);
-    if (cell) aimAt(cell, tx);
+  /** 把最靠近中心的格子放到正中（dx / dy：松手时顺着惯性再往前看一点） */
+  function settle(dx = 0, dy = 0) {
+    const cell = nearestCell(tx + dx, ty + dy);
+    if (cell) aimAt(cell, tx + dx);
   }
 
   function step(dir: PanDir) {
@@ -775,6 +844,8 @@ export async function mountShelf3D({
     } else {
       const cells = rows[ri].cells;
       let i = cells.findIndex((c) => tx >= c.x && tx < c.x + c.w);
+      // 接缝格的 x 越过了周期边界：把 tx 也加上一个周期再找一次
+      if (i < 0) i = cells.findIndex((c) => tx + period >= c.x && tx + period < c.x + c.w);
       if (i < 0) i = tx < cells[0].x ? 0 : cells.length - 1;
       const n = cells.length;
       // 书架墙首尾相接：到头绕回另一头
@@ -863,6 +934,9 @@ export async function mountShelf3D({
         vx = vx * 0.4 + (d.x / dtp) * 0.6;
         vy = vy * 0.4 + (d.y / dtp) * 0.6;
         down.lastT = now;
+        // 拖动时聚焦跟着画面中心走：只换颜色，不移动镜头、不改缩放
+        const cell = nearestCell(tx, ty);
+        setFocus(cell ? cell.id : null);
         dirty = true;
       }
       down.lastX = e.clientX;
@@ -877,14 +951,16 @@ export async function mountShelf3D({
   const onPointerUp = (e: PointerEvent) => {
     if (!down || e.pointerId !== down.id) return;
     const isClick = !down.moved;
-    const idle = performance.now() - down.lastT > 90;
     down = null;
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     canvas.style.cursor = hovered ? 'pointer' : '';
     if (isClick) {
       trackPointer(e);
       onSelect(pick());
-    } else if (idle) {
+    } else {
+      // 松手就对准最近的格子，不等惯性（拖起来才不拖沓）
+      settled = true;
+      settle(vx * 0.1, vy * 0.1);
       vx = 0;
       vy = 0;
     }
@@ -892,6 +968,7 @@ export async function mountShelf3D({
 
   const onPointerCancel = () => {
     down = null;
+    settled = false; // 交给"静止后自动定位"兜底
     canvas.style.cursor = hovered ? 'pointer' : '';
   };
 
@@ -911,6 +988,16 @@ export async function mountShelf3D({
   canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('webglcontextlost', onLost);
+
+  // 滚轮缩放：上下滚动改变放大倍数，拉远可以看书架总览
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    interacted = true;
+    zoomUser *= Math.exp(clamp(e.deltaY, -300, 300) * 0.0016);
+    updateZoom();
+    dirty = true;
+  };
+  stage.addEventListener('wheel', onWheel, { passive: false });
 
   // ---------- 屏幕坐标 ----------
 
@@ -982,7 +1069,7 @@ export async function mountShelf3D({
       active = true;
     }
 
-    // 平移：逐格动画 > 拖动 > 松手后的惯性
+    // 平移：逐格 / 对准动画（拖动直接改 tx、ty；松手后不再有惯性）
     if (anim) {
       anim.t += dt;
       const u = clamp(anim.t / STEP_TIME, 0, 1);
@@ -992,38 +1079,24 @@ export async function mountShelf3D({
       active = true;
       moved = true;
       if (u >= 1) anim = null;
-    } else if (!down && (Math.abs(vx) > 1 || Math.abs(vy) > 1)) {
-      const speed = Math.hypot(vx, vy);
-      if (speed > 500) {
-        vx *= 500 / speed;
-        vy *= 500 / speed;
-      }
-      tx += vx * dt;
-      ty += vy * dt;
-      const k = Math.exp(-dt * 4);
-      vx *= k;
-      vy *= k;
-      active = true;
-      moved = true;
     }
 
-    // 聚焦放大 / 恢复总览
-    if (viewH !== viewHGoal) {
+    // 聚焦放大 / 恢复总览 / 滚轮缩放（拖动中不改缩放，免得书架从手底下"打滑"）
+    if (!down && viewH !== viewHGoal) {
       viewH += (viewHGoal - viewH) * (1 - Math.exp(-dt * 7));
       if (Math.abs(viewHGoal - viewH) < 0.02) viewH = viewHGoal;
       applyView();
       labelsStale = true;
       active = true;
       moved = true;
-    } else if (labelsStale) {
+    } else if (labelsStale && viewH === viewHGoal) {
       labelsStale = false;
       refreshLabels();
     }
 
-    // 自动定位：画面静止一小会儿之后，把最靠近中心的格子放到正中
+    // 兜底：画面静止一小会儿之后，把最靠近中心的格子放到正中
     const introDone = nodes.every((n) => n.intro >= 1);
-    const userMoving = !!down || Math.abs(vx) > 1 || Math.abs(vy) > 1;
-    if (userMoving) {
+    if (down) {
       settled = false;
       settleTimer = 0;
     } else if (!settled && !anim) {
@@ -1177,6 +1250,7 @@ export async function mountShelf3D({
     center() {
       interacted = true;
       settled = true;
+      zoomUser = 1;
       setFocus(null);
       animateTo(homeX, homeY);
     },
@@ -1192,6 +1266,7 @@ export async function mountShelf3D({
       canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('pointerleave', onPointerLeave);
       canvas.removeEventListener('webglcontextlost', onLost);
+      stage.removeEventListener('wheel', onWheel);
       canvas.style.cursor = '';
       labelEls.forEach((el, i) => {
         el.style.left = labelHome[i].left;
