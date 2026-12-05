@@ -107,7 +107,7 @@ export interface CompartmentModel {
 }
 
 export interface ShelfModel {
-  /** 书架墙的总宽度（内容区 + 两侧的空架子，两端有侧板收口） */
+  /** 书架墙一个循环周期的宽度（平移到头会回到另一头） */
   width: number;
   /** 含顶板、底板和柜脚的总高 */
   height: number;

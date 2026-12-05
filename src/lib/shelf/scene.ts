@@ -3,7 +3,8 @@
  *
  * - 相机是固定倾斜角的轴测（正交）相机：不能自由旋转，只能平移着浏览；
  *   视角在"倾斜（3D）"和"正视（2D）"之间平滑过渡，两种视图用的是同一个场景；
- * - 书架墙两端有侧板收口，平移到头就停住；
+ * - 书架墙首尾相接：平移到头会回到另一头，所以书架可以无限宽；
+ * - 松手后自动定位：把最靠近画面中心的格子移到正中，虚化其余格子并放大这一格；
  * - 线条用 LineSegments2（粗线），线宽以像素计，不随缩放变化；
  * - 每个立方体都有一层"只写深度、不写颜色"的面，用来挡住后面的线；
  * - 任何一步失败都会抛错，由调用方回退到静态 2D。
@@ -37,7 +38,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { clamp } from './random';
 import { fitTitle, hasCJK, spineFontSize, toVertical } from './text';
-import type { BookModel, DecorPart, ShelfModel, Vec3 } from './types';
+import type { BookModel, CompartmentModel, DecorPart, ShelfModel, Vec3 } from './types';
 
 export interface Anchor {
   /** 相对舞台左上角的像素坐标 */
@@ -87,14 +88,17 @@ const DEG = Math.PI / 180;
 const DIST = 800; // 相机离目标的距离（正交相机下只影响裁剪）
 const PULL_OUT = 9.5; // 抽出时向前移动多少
 const HOVER_OUT = 1.4; // 悬停时探出多少
-const TURN = 0.2; // 抽出时略微转向读者
+const TURN = 0.2; // 抽出时略微转向读者（相机在左边，所以实际转角取负，见 frame）
 const VIEW_TIME = 0.85; // 3D ↔ 2D 过渡时长（秒）
 const STEP_TIME = 0.5; // 逐格移动时长
 const RETURN_TURN = 0.22; // 归位第一步：转正
 const RETURN_DROP = 0.4; // 归位第二步：下降
 const WAVE_TIME = 0.5; // 波浪单本时长
 const WAVE_REACH = 40; // 波浪传多远
-const EDGE = 4; // 书架墙两端允许露出的余量（书架单位）
+const SETTLE_WAIT = 0.18; // 画面静止多久之后开始自动定位（秒）
+const Y_SLACK = 3; // 上下方向允许露出书架外的余量
+const Y_SLACK_FOCUS = 12; // 聚焦时放宽，方便把最上面 / 最下面一层也放到正中
+const DIM = 0.62; // 虚化：线条颜色向纸色靠拢多少
 const SERIF = `"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif`;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -200,8 +204,11 @@ function makeLabel(book: BookModel, pxPerUnit: number): CanvasTexture | null {
 
 interface BookNode {
   book: BookModel;
+  /** 所在格子 */
+  cell: string;
   group: Group;
   edge: LineSegments2;
+  band: LineSegments2 | null;
   label: Mesh;
   labelMat: MeshBasicMaterial;
   baseZ: number;
@@ -240,18 +247,20 @@ export async function mountShelf3D({
   const scene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 1, DIST * 3);
   const root = new Group();
-  const staticGroup = new Group(); // 隔板、装饰：不动
   const bookGroup = new Group(); // 书：会被抽出、推回
-  root.add(staticGroup, bookGroup);
+  root.add(bookGroup);
   scene.add(root);
 
-  const wallW = model.width;
+  const period = model.width;
   const zc = model.depth / 2;
   const homeX = (model.contentMinX + model.contentMaxX) / 2;
   const homeY = model.minY + model.height / 2;
-  const viewH = model.viewHeight;
+  const viewH0 = model.viewHeight;
+  let viewH = viewH0; // 当前视口高度：聚焦时变小（= 放大）
+  let viewHGoal = viewH0;
   const yaw3d = model.tilt.yaw * DEG;
   const pitch3d = model.tilt.pitch * DEG;
+  const cellById = new Map(model.compartments.map((c) => [c.id, c]));
 
   const unitBox = new BoxGeometry(1, 1, 1);
   const occluder = new MeshBasicMaterial({
@@ -272,6 +281,12 @@ export async function mountShelf3D({
     band: line(1),
     decor: line(1.1),
     active: line(1.8),
+    // 虚化用的浅色版本
+    dimFrame: line(1.5),
+    dimShelf: line(1.3),
+    dimBook: line(1.15),
+    dimBand: line(1),
+    dimDecor: line(1.1),
   };
   const colors = {
     ink: new Color(),
@@ -279,7 +294,28 @@ export async function mountShelf3D({
     ink3: new Color(),
     accent: new Color(),
     accentInk: new Color(),
+    paper: new Color(),
+    dim: new Color(),
   };
+
+  /** 静态线条（隔板、装饰）：聚焦时在正常材质和虚化材质之间切换 */
+  interface LineRef {
+    obj: LineSegments2;
+    /** 所属格子；隔板不属于任何一格，所以是 null */
+    cell: string | null;
+    on: LineMaterial;
+    off: LineMaterial;
+  }
+  const lineRefs: LineRef[] = [];
+
+  function setLineWidths(lw: number) {
+    mats.frame.linewidth = mats.dimFrame.linewidth = 1.5 * lw;
+    mats.shelf.linewidth = mats.dimShelf.linewidth = 1.3 * lw;
+    mats.book.linewidth = mats.dimBook.linewidth = 1.15 * lw;
+    mats.band.linewidth = mats.dimBand.linewidth = 1 * lw;
+    mats.decor.linewidth = mats.dimDecor.linewidth = 1.1 * lw;
+    mats.active.linewidth = 1.8 * lw;
+  }
 
   function fatLines(points: number[], material: LineMaterial): LineSegments2 {
     const geometry = new LineSegmentsGeometry();
@@ -316,26 +352,20 @@ export async function mountShelf3D({
 
   // ---------- 书架与装饰（静态） ----------
 
-  for (const b of model.boards) {
-    const g = new Group();
-    g.position.set(b.x, b.y, b.z);
-    g.rotation.z = b.rotZ;
-    const occ = new Mesh(unitBox, occluder);
-    occ.scale.set(b.w, b.h, b.d);
-    const strong = b.role === 'frame' || b.role === 'leg';
-    g.add(occ, fatLines(boxEdges(b.w, b.h, b.d), strong ? mats.frame : mats.shelf));
-    staticGroup.add(g);
-  }
+  function addPart(part: DecorPart, target: Group, cell: string) {
+    const reg = (obj: LineSegments2) => {
+      lineRefs.push({ obj, cell, on: mats.decor, off: mats.dimDecor });
+      return obj;
+    };
 
-  function addPart(part: DecorPart) {
     if (part.kind === 'box') {
       const g = new Group();
       g.position.set(part.cx, part.cy, part.cz);
       g.rotation.z = part.rotZ;
       const occ = new Mesh(unitBox, occluder);
       occ.scale.set(part.w, part.h, part.d);
-      g.add(occ, fatLines(boxEdges(part.w, part.h, part.d), mats.decor));
-      staticGroup.add(g);
+      g.add(occ, reg(fatLines(boxEdges(part.w, part.h, part.d), mats.decor)));
+      target.add(g);
       return;
     }
 
@@ -365,7 +395,7 @@ export async function mountShelf3D({
           part.cx + part.rTop * ca, top, part.cz + part.rTop * sa,
         ]);
       });
-      staticGroup.add(occ, fatLines(pts, mats.decor), sides);
+      target.add(occ, reg(fatLines(pts, mats.decor)), reg(sides));
       return;
     }
 
@@ -395,26 +425,55 @@ export async function mountShelf3D({
           }
         }
       });
-      staticGroup.add(lines);
+      target.add(reg(lines));
       return;
     }
 
     if (part.kind === 'plane') {
-      staticGroup.add(
+      target.add(
         new Mesh(fanGeometry(part.points), occluderDouble),
-        fatLines(segments(part.points, true), mats.decor),
+        reg(fatLines(segments(part.points, true), mats.decor)),
       );
       return;
     }
 
     const pts: number[] = [];
     for (const l of part.lines) pts.push(...segments(l.points, l.closed));
-    staticGroup.add(fatLines(pts, mats.decor));
+    target.add(reg(fatLines(pts, mats.decor)));
   }
 
-  for (const c of model.compartments) {
-    for (const d of c.decor) for (const part of d.parts) addPart(part);
+  /** 一份静态内容（隔板 + 装饰），整体平移 ox */
+  function buildStatic(ox: number): Group {
+    const g = new Group();
+    g.position.x = ox;
+
+    for (const b of model.boards) {
+      const bg = new Group();
+      bg.position.set(b.x, b.y, b.z);
+      bg.rotation.z = b.rotZ;
+      const occ = new Mesh(unitBox, occluder);
+      occ.scale.set(b.w, b.h, b.d);
+      const strong = b.role === 'frame' || b.role === 'leg';
+      const lines = fatLines(boxEdges(b.w, b.h, b.d), strong ? mats.frame : mats.shelf);
+      lineRefs.push({
+        obj: lines,
+        cell: null,
+        on: strong ? mats.frame : mats.shelf,
+        off: strong ? mats.dimFrame : mats.dimShelf,
+      });
+      bg.add(occ, lines);
+      g.add(bg);
+    }
+
+    for (const c of model.compartments) {
+      for (const d of c.decor) for (const part of d.parts) addPart(part, g, c.id);
+    }
+    return g;
   }
+
+  // 书架墙首尾相接：在左右各放一份静态内容的副本，接缝处才不会出现空档。
+  // 书只出现在内容区、离接缝很远，所以不需要复制。
+  root.add(buildStatic(0), buildStatic(-period), buildStatic(period));
 
   // ---------- 书 ----------
 
@@ -439,6 +498,7 @@ export async function mountShelf3D({
       const edge = fatLines(boxEdges(b.w, b.h, b.d), mats.book);
       group.add(occ, edge);
 
+      let band: LineSegments2 | null = null;
       if (b.band) {
         const z = b.d / 2 + 0.01;
         const o = b.kind === 'flat' ? Math.min(0.9, b.w * 0.1) : Math.min(0.9, b.h * 0.06);
@@ -452,7 +512,8 @@ export async function mountShelf3D({
                 -b.w / 2, -b.h / 2 + o, z, b.w / 2, -b.h / 2 + o, z,
                 -b.w / 2, b.h / 2 - o, z, b.w / 2, b.h / 2 - o, z,
               ];
-        group.add(fatLines(pts, mats.band));
+        band = fatLines(pts, mats.band);
+        group.add(band);
       }
 
       const labelMat = new MeshBasicMaterial({ transparent: true, depthWrite: false });
@@ -464,8 +525,10 @@ export async function mountShelf3D({
 
       const node: BookNode = {
         book: b,
+        cell: c.id,
         group,
         edge,
+        band,
         label,
         labelMat,
         baseZ: b.z,
@@ -492,6 +555,14 @@ export async function mountShelf3D({
     }
   }
 
+  /** 一本书的线条和标题用哪套颜色：选中 / 被虚化 / 正常 */
+  function paintNode(n: BookNode) {
+    const dim = isDim(n.cell);
+    n.edge.material = n.active ? mats.active : dim ? mats.dimBook : mats.book;
+    if (n.band) n.band.material = dim ? mats.dimBand : mats.band;
+    n.labelMat.color.copy(n.active ? colors.accentInk : dim ? colors.dim : colors.ink2);
+  }
+
   // ---------- 主题 ----------
 
   function applyTheme() {
@@ -502,13 +573,20 @@ export async function mountShelf3D({
     colors.ink3.set(read('--ink-3'));
     colors.accent.set(read('--accent'));
     colors.accentInk.set(read('--accent-ink'));
+    colors.paper.set(read('--paper'));
+    colors.dim.copy(colors.ink).lerp(colors.paper, DIM);
     mats.frame.color.copy(colors.ink);
     mats.shelf.color.copy(colors.ink);
     mats.book.color.copy(colors.ink);
     mats.decor.color.copy(colors.ink);
     mats.band.color.copy(colors.ink3);
     mats.active.color.copy(colors.accent);
-    for (const n of nodes) n.labelMat.color.copy(n.active ? colors.accentInk : colors.ink2);
+    mats.dimFrame.color.copy(colors.dim);
+    mats.dimShelf.color.copy(colors.dim);
+    mats.dimBook.color.copy(colors.dim);
+    mats.dimDecor.color.copy(colors.dim);
+    mats.dimBand.color.copy(colors.dim);
+    applyFocus();
   }
 
   // ---------- 取景 ----------
@@ -516,12 +594,11 @@ export async function mountShelf3D({
   let width = 1;
   let height = 1;
   let ppu = 10; // 每个书架单位多少像素
+  let labelsStale = false; // 缩放过程中标题贴图过期，等停下来再重画
   let dirty = true;
 
-  function fit() {
-    width = Math.max(1, stage.clientWidth);
-    height = Math.max(1, stage.clientHeight);
-    renderer.setSize(width, height, false);
+  /** 视口高度变了（缩放或窗口大小变了）：重算相机范围、像素密度、线宽 */
+  function applyView() {
     const halfH = viewH / 2;
     const halfW = halfH * (width / height);
     camera.left = -halfW;
@@ -529,19 +606,18 @@ export async function mountShelf3D({
     camera.top = halfH;
     camera.bottom = -halfH;
     camera.updateProjectionMatrix();
-    const next = height / viewH;
+    ppu = height / viewH;
     // 线宽随书架大小缩放：小屏幕上细一点
-    const lw = clamp(next / 16, 0.62, 1);
-    mats.frame.linewidth = 1.5 * lw;
-    mats.shelf.linewidth = 1.3 * lw;
-    mats.book.linewidth = 1.15 * lw;
-    mats.band.linewidth = 1 * lw;
-    mats.decor.linewidth = 1.1 * lw;
-    mats.active.linewidth = 1.8 * lw;
-    if (Math.abs(next / ppu - 1) > 0.2) {
-      ppu = next;
-      refreshLabels();
-    }
+    setLineWidths(clamp(ppu / 16, 0.62, 1));
+  }
+
+  function fit() {
+    width = Math.max(1, stage.clientWidth);
+    height = Math.max(1, stage.clientHeight);
+    renderer.setSize(width, height, false);
+    applyView();
+    refreshLabels();
+    labelsStale = false;
     dirty = true;
   }
 
@@ -555,6 +631,12 @@ export async function mountShelf3D({
   let tiltK = 1; // 1 = 3D 倾斜视角，0 = 2D 正视
   let tiltGoal = 1;
   let lastYaw = NaN;
+
+  // 自动定位：画面停下来之后，把最靠近中心的格子放到正中，并聚焦它
+  let focusId: string | null = null; // 当前聚焦的格子（只有放书的格子才会被聚焦）
+  let interacted = false; // 用户动过书架之后才开始自动定位
+  let settled = true; // 这一段静止里是否已经定位过
+  let settleTimer = 0;
 
   function placeCamera() {
     const e = smooth(tiltK);
@@ -574,22 +656,14 @@ export async function mountShelf3D({
     camera.updateMatrixWorld();
   }
 
-  /** 相机能对准的 x 范围：墙比视口宽时停在两端，否则居中 */
-  function xRange(): [number, number] {
-    const yaw = yaw3d * smooth(tiltK);
-    const visibleW = (viewH * (width / height)) / Math.max(0.3, Math.cos(yaw));
-    const lo = model.minX - EDGE;
-    const hi = model.minX + wallW + EDGE;
-    return hi - lo > visibleW ? [lo + visibleW / 2, hi - visibleW / 2] : [(lo + hi) / 2, (lo + hi) / 2];
-  }
-
   function constrain() {
+    // 书架墙首尾相接：左右方向循环
+    tx = ((tx % period) + period) % period;
     const visible = viewH / Math.cos(pitch3d * smooth(tiltK));
-    const lo = model.minY + visible / 2 - 3;
-    const hi = model.minY + model.height - visible / 2 + 3;
+    const slack = focusId ? Y_SLACK_FOCUS : Y_SLACK;
+    const lo = model.minY + visible / 2 - slack;
+    const hi = model.minY + model.height - visible / 2 + slack;
     ty = lo < hi ? clamp(ty, lo, hi) : (lo + hi) / 2;
-    const [x0, x1] = xRange();
-    tx = clamp(tx, x0, x1);
   }
 
   /** 屏幕上的拖动 → 书架平面上对应的位移，让书架跟手 */
@@ -612,7 +686,80 @@ export async function mountShelf3D({
     vy = 0;
   }
 
+  /** 和 x 等价、但离 ref 最近的位置（循环用） */
+  const nearest = (x: number, ref: number) => x + period * Math.round((ref - x) / period);
+
+  const isDim = (cell: string | null) => focusId !== null && cell !== focusId;
+
+  /** 离 (x, y) 最近的格子；距离按格子自身的大小归一化，所以"包含这个点的格子"总是赢 */
+  function nearestCell(x: number, y: number): CompartmentModel | null {
+    let best: CompartmentModel | null = null;
+    let bestD = Infinity;
+    for (const c of model.compartments) {
+      const dx = (nearest(c.x + c.w / 2, x) - x) / Math.max(1, c.w);
+      const dy = (c.y + c.h / 2 - y) / Math.max(1, c.h);
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** 换成"聚焦"状态：只有当前这一格是深色，其余格子虚化 */
+  function applyFocus() {
+    for (const r of lineRefs) r.obj.material = isDim(r.cell) ? r.off : r.on;
+    for (const n of nodes) paintNode(n);
+    for (const el of labelEls) {
+      const id = el.dataset.cell ?? '';
+      el.toggleAttribute('data-dim', isDim(id));
+      el.toggleAttribute('data-focus', focusId === id);
+    }
+  }
+
+  /** 聚焦某一格：虚化其余格子，并把这一格放大 */
+  function setFocus(id: string | null) {
+    if (id === focusId) return;
+    focusId = id;
+    const cell = id ? cellById.get(id) : null;
+    // 普通格子放大到约占画面高度的三分之二；通高的大格子反而要缩小，才看得全
+    viewHGoal = cell
+      ? clamp(cell.h * 1.5, viewH0 * 0.6, Math.max(viewH0 * 0.9, cell.h + 6))
+      : viewH0;
+    applyFocus();
+    dirty = true;
+  }
+
+  /** 对准某一格：聚焦它，并把镜头移过去 */
+  function aimAt(cell: CompartmentModel, x: number) {
+    setFocus(cell.id);
+    const cx = nearest(cell.x + cell.w / 2, x);
+    const cy = cell.y + cell.h / 2;
+    if (Math.abs(cx - tx) > 0.4 || Math.abs(cy - ty) > 0.4) animateTo(cx, cy);
+  }
+
+  /** 让世界里的一点 p 落在画面正中（相机对准的是 z = zc 平面上的点） */
+  function aimPoint(p: Vec3): { x: number; y: number } {
+    const e = smooth(tiltK);
+    const yaw = yaw3d * e;
+    const pitch = pitch3d * e;
+    const dx = -Math.sin(yaw) * Math.cos(pitch);
+    const dy = -Math.sin(pitch);
+    const dz = -Math.cos(yaw) * Math.cos(pitch);
+    const s = (p[2] - zc) / dz;
+    return { x: p[0] - s * dx, y: p[1] - s * dy };
+  }
+
+  /** 画面停下来之后：把最靠近中心的格子放到正中 */
+  function settle() {
+    const cell = nearestCell(tx, ty);
+    if (cell) aimAt(cell, tx);
+  }
+
   function step(dir: PanDir) {
+    interacted = true;
+    settled = true; // 目标明确，不需要事后再定位
     const rows = model.rows;
     const centers = rows.map((r) => r.y + r.h / 2);
     let ri = 0;
@@ -620,20 +767,24 @@ export async function mountShelf3D({
       if (Math.abs(centers[i] - ty) < Math.abs(centers[ri] - ty)) ri = i;
     }
 
+    let x = tx;
+    let y = ty;
     if (dir === 'up' || dir === 'down') {
       // rows[0] 是最上面一层
-      const next = clamp(ri + (dir === 'up' ? -1 : 1), 0, rows.length - 1);
-      animateTo(tx, centers[next]);
-      return;
+      y = centers[clamp(ri + (dir === 'up' ? -1 : 1), 0, rows.length - 1)];
+    } else {
+      const cells = rows[ri].cells;
+      let i = cells.findIndex((c) => tx >= c.x && tx < c.x + c.w);
+      if (i < 0) i = tx < cells[0].x ? 0 : cells.length - 1;
+      const n = cells.length;
+      // 书架墙首尾相接：到头绕回另一头
+      const target = cells[dir === 'right' ? (i + 1) % n : (i - 1 + n) % n];
+      x = nearest(target.x + target.w / 2, tx);
     }
 
-    const cells = rows[ri].cells;
-    let i = cells.findIndex((c) => tx >= c.x && tx < c.x + c.w);
-    if (i < 0) i = tx < cells[0].x ? 0 : cells.length - 1;
-    // 到头就停住，不再绕回另一头
-    const next = dir === 'right' ? Math.min(i + 1, cells.length - 1) : Math.max(i - 1, 0);
-    const [x0, x1] = xRange();
-    animateTo(clamp(cells[next].x + cells[next].w / 2, x0, x1), ty);
+    const cell = nearestCell(x, y);
+    if (cell) aimAt(cell, x);
+    else animateTo(x, y);
   }
 
   // ---------- 交互 ----------
@@ -641,6 +792,7 @@ export async function mountShelf3D({
   let hovered: string | null = null;
   let selected: string | null = null;
   let pickDirty = false;
+  let pointerInside = false; // 指针是否停在画布上（画面移动后要重新判断悬停的是哪本书）
   let waveT = -1; // 波浪计时；-1 表示没有波浪在跑
   let down: {
     id: number;
@@ -690,6 +842,9 @@ export async function mountShelf3D({
     vx = 0;
     vy = 0;
     anim = null;
+    interacted = true;
+    settled = false;
+    settleTimer = 0;
     canvas.setPointerCapture(e.pointerId);
   };
 
@@ -699,6 +854,7 @@ export async function mountShelf3D({
         down.moved = true;
         canvas.style.cursor = 'grabbing';
         setHover(null);
+        setFocus(null); // 拖动时回到总览，松开再自动定位
       }
       if (down.moved) {
         const now = performance.now();
@@ -714,6 +870,7 @@ export async function mountShelf3D({
     } else {
       trackPointer(e);
       pickDirty = true;
+      pointerInside = true;
     }
   };
 
@@ -739,6 +896,7 @@ export async function mountShelf3D({
   };
 
   const onPointerLeave = () => {
+    pointerInside = false;
     if (!down) setHover(null);
   };
 
@@ -784,7 +942,6 @@ export async function mountShelf3D({
   const labelEls = [...stage.querySelectorAll<HTMLElement>('.shelf__label')];
   // 场景用 transform 定位，所以先把原来的 left / top 记下来，回退到 2D 线稿时还原
   const labelHome = labelEls.map((el) => ({ left: el.style.left, top: el.style.top }));
-  const cellById = new Map(model.compartments.map((c) => [c.id, c]));
   for (const el of labelEls) {
     el.style.left = '0';
     el.style.top = '0';
@@ -816,6 +973,7 @@ export async function mountShelf3D({
     last = now;
 
     let active = false;
+    let moved = false; // 这一帧镜头动过没有
 
     // 3D ↔ 2D：相机在倾斜和正视之间过渡
     if (tiltK !== tiltGoal) {
@@ -832,6 +990,7 @@ export async function mountShelf3D({
       tx = anim.x0 + (anim.x1 - anim.x0) * e;
       ty = anim.y0 + (anim.y1 - anim.y0) * e;
       active = true;
+      moved = true;
       if (u >= 1) anim = null;
     } else if (!down && (Math.abs(vx) > 1 || Math.abs(vy) > 1)) {
       const speed = Math.hypot(vx, vy);
@@ -845,9 +1004,40 @@ export async function mountShelf3D({
       vx *= k;
       vy *= k;
       active = true;
+      moved = true;
     }
+
+    // 聚焦放大 / 恢复总览
+    if (viewH !== viewHGoal) {
+      viewH += (viewHGoal - viewH) * (1 - Math.exp(-dt * 7));
+      if (Math.abs(viewHGoal - viewH) < 0.02) viewH = viewHGoal;
+      applyView();
+      labelsStale = true;
+      active = true;
+      moved = true;
+    } else if (labelsStale) {
+      labelsStale = false;
+      refreshLabels();
+    }
+
+    // 自动定位：画面静止一小会儿之后，把最靠近中心的格子放到正中
+    const introDone = nodes.every((n) => n.intro >= 1);
+    const userMoving = !!down || Math.abs(vx) > 1 || Math.abs(vy) > 1;
+    if (userMoving) {
+      settled = false;
+      settleTimer = 0;
+    } else if (!settled && !anim) {
+      settleTimer += dt;
+      if (settleTimer > SETTLE_WAIT && introDone && tiltK === tiltGoal) {
+        settled = true;
+        if (interacted) settle();
+      }
+    }
+
     constrain();
     placeCamera();
+    // 书架从指针下面滑过去了：重新判断悬停的是哪本书
+    if (moved && pointerInside && !down) pickDirty = true;
 
     // 书：悬停探出、选中抽出、波浪、归位（先转正再下降）
     const kh = 1 - Math.exp(-dt * 14);
@@ -882,12 +1072,13 @@ export async function mountShelf3D({
       const wantActive = n.book.id === hovered || n.book.id === selected;
       if (wantActive !== n.active) {
         n.active = wantActive;
-        n.edge.material = wantActive ? mats.active : mats.book;
-        n.labelMat.color.copy(wantActive ? colors.accentInk : colors.ink2);
+        paintNode(n);
       }
 
       let z = n.baseZ + n.hover * HOVER_OUT + n.pull * PULL_OUT;
-      let ry = n.turn * TURN;
+      // 相机在左边：负角度才是把书脊转向读者。
+      // 正角度会让书的后角往左扫，扫进旁边那本斜靠的书里（穿模）。
+      let ry = -n.turn * TURN;
       if (waveT >= 0 && n.waveAmp > 0) {
         const u = (waveT - n.waveDelay) / WAVE_TIME;
         if (u > 0 && u < 1) z += n.waveAmp * Math.sin(Math.PI * u);
@@ -909,7 +1100,6 @@ export async function mountShelf3D({
     }
 
     // 性能体检：入场动画结束后连续渲染几十帧，帧率太低就回退
-    const introDone = nodes.every((n) => n.intro >= 1);
     const measuring = !perfChecked && introDone && !document.hidden;
     if (measuring) {
       perfFrames += 1;
@@ -934,8 +1124,6 @@ export async function mountShelf3D({
   // ---------- 启动 ----------
 
   applyTheme();
-  ppu = Math.max(1, stage.clientHeight) / viewH;
-  refreshLabels();
   fit();
   constrain();
   placeCamera();
@@ -952,6 +1140,8 @@ export async function mountShelf3D({
 
   return {
     select(id) {
+      interacted = true;
+      settled = true;
       const prev = selected ? nodeById.get(selected) : undefined;
       selected = id;
       if (prev && prev.book.id !== id) prev.returning = 0;
@@ -964,6 +1154,13 @@ export async function mountShelf3D({
           n.waveAmp = d < WAVE_REACH ? 2.4 * (1 - d / WAVE_REACH) : 0;
           n.waveDelay = d / 90;
         }
+        // 自动定位：聚焦它所在的格子，镜头对准抽出来的这本书（而不是格子正中），
+        // 这样整本书都在画面里
+        const cell = cellById.get(node.cell);
+        if (cell) setFocus(cell.id);
+        const p = aimPoint([node.book.x, node.book.y, node.book.z + PULL_OUT + HOVER_OUT]);
+        const x = nearest(p.x, tx);
+        if (Math.abs(x - tx) > 1.5 || Math.abs(p.y - ty) > 1.5) animateTo(x, p.y);
       }
       dirty = true;
     },
@@ -978,6 +1175,9 @@ export async function mountShelf3D({
     },
     step,
     center() {
+      interacted = true;
+      settled = true;
+      setFocus(null);
       animateTo(homeX, homeY);
     },
     destroy() {
@@ -997,6 +1197,8 @@ export async function mountShelf3D({
         el.style.left = labelHome[i].left;
         el.style.top = labelHome[i].top;
         el.style.transform = '';
+        el.removeAttribute('data-dim');
+        el.removeAttribute('data-focus');
       });
       scene.traverse((obj) => {
         const mesh = obj as Mesh;

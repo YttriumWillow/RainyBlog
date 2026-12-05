@@ -14,8 +14,8 @@ type Engine = 'none' | 'webgl' | 'svg';
 const VIEW_KEY = 'shelf-view';
 
 const HINTS: Record<View | 'svg', string> = {
-  '3d': '拖动平移 · 方向键或按钮逐格浏览 · 点一本书把它抽出来',
-  '2d': '拖动平移 · 方向键或按钮逐格浏览 · 点一本书查看',
+  '3d': '拖动平移 · 松手自动对准格子 · 方向键逐格 · 点一本书把它抽出来',
+  '2d': '拖动平移 · 松手自动对准格子 · 方向键逐格 · 点一本书查看',
   svg: '点一本书，查看内容',
 };
 
@@ -322,6 +322,8 @@ function initShelf(root: HTMLElement) {
   stage.addEventListener('pointermove', updatePads);
   stage.addEventListener('pointerdown', updatePads);
   stage.addEventListener('pointerleave', () => delete stage.dataset.pads);
+  // 触屏没有悬停：方向按钮一开始就显示
+  if (window.matchMedia('(hover: none)').matches) stage.dataset.pads = '';
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {

@@ -323,6 +323,11 @@ button {
   margin-left: auto;
 }
 
+/* 首页是整屏书架：底栏不占地方，链接由书架底部的浮层提供 */
+body:has(.home) .site-footer {
+  display: none;
+}
+
 /* ---------- 页面标题区 ---------- */
 .page-head {
   padding-block: 2.75rem 1.75rem;

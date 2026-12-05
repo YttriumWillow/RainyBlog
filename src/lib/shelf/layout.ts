@@ -3,7 +3,9 @@
  * 纯函数、无副作用：同一个输入永远得到同一个书架。
  *
  * 书架是一面"墙"：中间是放文章的内容区，两侧各接一串空格子，
- * 两端用侧板收口。墙的宽度由 emptyBay 决定。
+ * 整面墙首尾相接（平移到头会回到另一头），所以它可以无限宽。
+ * 为了让接缝看不出来，墙的宽度是空格子宽度的偶数倍，
+ * 接缝处也放一条和别处一模一样的竖隔板。
  */
 import { buildDecor } from './decor';
 import { clamp, hashString, mulberry32 } from './random';
@@ -400,19 +402,20 @@ export function buildShelf(posts: PostInput[], config: ShelfConfig, options: She
   });
 
   // 内容区：左侧留 marginW，右侧是通高格；整面墙的宽度取空格子宽度的偶数倍，
-  // 这样柜脚和竖隔板的间距是均匀的
+  // 这样柜脚和竖隔板的间距是均匀的，接缝两侧的格子也能正好对上
   const contentMax = marginW + L + t + niche.w;
-  const wallW = Math.ceil((contentMax + marginW) / (2 * emptyW)) * 2 * emptyW;
+  const period = Math.ceil((contentMax + marginW) / (2 * emptyW)) * 2 * emptyW;
   const nicheRect: CellRect = { id: niche.id, x: marginW + L + t, y: 0, w: niche.w, h: H };
 
   // 内容两侧的空格子。每行的竖隔板错开一点，避免看起来像表格。
+  // 最左边一格从 0 开始、最右边一格到 period 结束，接缝处另放一条竖隔板。
   const empties: CellRect[] = [];
   rows.forEach((row, ri) => {
     const stagger = (((ri * 0.37) % 1) - 0.5) * 0.56;
     const cuts: number[] = [];
     for (let k = 0; ; k++) {
       const x = (k + 0.5 + stagger) * emptyW;
-      if (x >= wallW - MIN_CELL) break;
+      if (x >= period - MIN_CELL) break;
       if (x < MIN_CELL) continue;
       if (x < marginW - t - MIN_CELL || x > contentMax + t + MIN_CELL) cuts.push(x);
     }
@@ -425,7 +428,7 @@ export function buildShelf(posts: PostInput[], config: ShelfConfig, options: She
       }
     };
     cells([0, ...cuts.filter((x) => x < marginW), marginW - t], 'l');
-    cells([contentMax + t, ...cuts.filter((x) => x > contentMax), wallW], 'r');
+    cells([contentMax + t, ...cuts.filter((x) => x > contentMax), period], 'r');
   });
 
   // 摆书、摆固定装饰
@@ -559,14 +562,14 @@ export function buildShelf(posts: PostInput[], config: ShelfConfig, options: She
     });
   }
 
-  // 隔板、斜隔板、侧板、顶板、底板、柜脚
+  // 隔板、斜隔板、顶板、底板、柜脚
   const boards: BoardModel[] = [];
   const cells: CellRect[] = [
     ...plans.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.w, h: p.h, open: p.open })),
     nicheRect,
     ...empties,
   ];
-  for (const r of deriveBoards(cells, wallW, H, t)) {
+  for (const r of deriveBoards(cells, period, H, t)) {
     boards.push({ x: r.x + r.w / 2, y: r.y + r.h / 2, z: D / 2, w: r.w, h: r.h, d: D, rotZ: 0, role: 'shelf' });
   }
   for (const s of config.slants ?? []) {
@@ -586,20 +589,31 @@ export function buildShelf(posts: PostInput[], config: ShelfConfig, options: She
       role: 'slant',
     });
   }
-  // 两端的侧板把墙收口，顶板和底板压在上面
+  // 接缝处的竖隔板：和别的隔板一样宽、一样位置，首尾相接时才看不出边界
+  rows.forEach((row, ri) => {
+    boards.push({
+      x: -t / 2,
+      y: rowYs[ri] + row.h / 2,
+      z: D / 2,
+      w: t,
+      h: row.h,
+      d: D,
+      rotZ: 0,
+      role: 'shelf',
+    });
+  });
+  // 顶板和底板正好铺满一个周期，左右两份副本首尾相接
   boards.push(
-    { x: -f / 2, y: H / 2, z: D / 2, w: f, h: H, d: D, rotZ: 0, role: 'frame' },
-    { x: wallW + f / 2, y: H / 2, z: D / 2, w: f, h: H, d: D, rotZ: 0, role: 'frame' },
-    { x: wallW / 2, y: H + f / 2, z: D / 2, w: wallW + 2 * f, h: f, d: D, rotZ: 0, role: 'frame' },
-    { x: wallW / 2, y: -f / 2, z: D / 2, w: wallW + 2 * f, h: f, d: D, rotZ: 0, role: 'frame' },
+    { x: period / 2, y: H + f / 2, z: D / 2, w: period, h: f, d: D, rotZ: 0, role: 'frame' },
+    { x: period / 2, y: -f / 2, z: D / 2, w: period, h: f, d: D, rotZ: 0, role: 'frame' },
   );
   const legEvery = 2 * emptyW;
-  for (let x = legEvery / 2; x < wallW - EPS; x += legEvery) {
+  for (let x = legEvery / 2; x < period - EPS; x += legEvery) {
     boards.push({ x, y: -f - leg / 2, z: D / 2, w: 1.8, h: leg, d: D * 0.86, rotZ: 0, role: 'leg' });
   }
 
   return {
-    width: wallW,
+    width: period,
     height: H + 2 * f + leg,
     depth: D,
     minX: 0,

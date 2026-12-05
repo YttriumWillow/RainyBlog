@@ -8,9 +8,9 @@ const posts = await getPublishedPosts();
 ---
 
 <Base>
-  <div class="home wrap">
+  <div class="home">
     <Shelf />
-    <section class="home__recent" aria-label="最近更新">
+    <section class="home__recent wrap" aria-label="最近更新">
       <h2>最近更新</h2>
       <PostList posts={posts.slice(0, 5)} />
     </section>

@@ -2,6 +2,7 @@
 import '../styles/shelf.css';
 import Icon from './Icon.astro';
 import { shelfConfig } from '../data/shelf';
+import { site } from '../data/site';
 import { buildShelf } from '../lib/shelf/layout';
 import { renderShelfSvg, shelfBounds } from '../lib/shelf/svg';
 import type { PostInput } from '../lib/shelf/types';
@@ -77,13 +78,25 @@ const topPct = (y: number) => pct(bounds.minY + bounds.height - y, bounds.height
         <Icon name="chevron-down" />
       </button>
     </div>
-  </div>
 
-  <div class="shelf__bar">
-    <p class="shelf__hint">点一本书，把它抽出来</p>
-    <div class="shelf__switch" role="group" aria-label="书架视图">
-      <button type="button" data-view-btn="3d" aria-pressed="false">3D</button>
-      <button type="button" data-view-btn="2d" aria-pressed="true">2D</button>
+    {/* 底部浮层：说明、链接、视图切换。叠在书架上，不占布局空间 */}
+    <div class="shelf__bar">
+      <p class="shelf__hint">点一本书，把它抽出来</p>
+      <span class="shelf__links">
+        {
+          site.links.github && (
+            <a href={site.links.github} rel="me noopener" target="_blank">
+              GitHub
+            </a>
+          )
+        }
+        <a href="/rss.xml">RSS</a>
+        <a href="/admin/">写作后台</a>
+      </span>
+      <div class="shelf__switch" role="group" aria-label="书架视图">
+        <button type="button" data-view-btn="3d" aria-pressed="false">3D</button>
+        <button type="button" data-view-btn="2d" aria-pressed="true">2D</button>
+      </div>
     </div>
   </div>
 
