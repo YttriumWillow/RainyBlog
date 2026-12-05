@@ -6,6 +6,24 @@ import remarkMath from 'remark-math';
 
 const site = process.env.SITE_URL ?? 'https://blog.example.com';
 
+// 开发时让 /admin/ 也能直接打开写作后台：
+// Astro 的 dev 服务器只按完整文件名提供 public/ 里的文件，
+// 不会把 public/admin/index.html 当成目录首页（构建后的站点和 nginx 都会）。
+const adminIndex = {
+  name: 'admin-index',
+  enforce: 'pre',
+  configureServer(server) {
+    // 直接 use（不 return 函数）才会排在 Vite 内部中间件之前
+    server.middlewares.use((req, _res, next) => {
+      const url = req.url ?? '';
+      if (url === '/admin' || url === '/admin/' || url.startsWith('/admin/?')) {
+        req.url = '/admin/index.html';
+      }
+      next();
+    });
+  },
+};
+
 export default defineConfig({
   site,
   trailingSlash: 'always',
@@ -25,4 +43,7 @@ export default defineConfig({
     },
   },
   integrations: [sitemap()],
+  vite: {
+    plugins: [adminIndex],
+  },
 });

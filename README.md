@@ -127,6 +127,8 @@ draft: false
 
 后台地址是 `/admin/`。它直接读写仓库里的 Markdown 文件，保存即提交到 `main`，随后自动部署。
 
+本地开发时用 `npm run dev`，然后打开 `http://localhost:4321/admin/`（`astro.config.mjs` 里有一个只在开发时生效的中间件把 `/admin/` 指向 `public/admin/index.html`；不带斜杠的 `/admin` 开发服务器会 404，写成 `/admin/index.html` 也可以）。
+
 仓库名已经填在 `src/data/cms.ts`（`YttriumWillow/RainyBlog`），换仓库时改这里。登录有两种方式，任选其一。
 
 ### 方式一：访问令牌（最省事）
