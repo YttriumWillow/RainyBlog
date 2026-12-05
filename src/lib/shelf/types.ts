@@ -41,6 +41,29 @@ export interface DecorModel {
   parts: DecorPart[];
 }
 
+/** 一本书在书架上的摆放方式（文章 frontmatter 的 book 字段、书架管理界面都写它） */
+export interface BookPlacement {
+  /** 书高占格子净高的比例（0 ~ 1） */
+  height?: number;
+  /** 书脊厚度（书架单位） */
+  thickness?: number;
+  /** 摆法：auto 交给算法，upright 直立，lean 斜靠，flat 平放 */
+  pose?: 'auto' | 'upright' | 'lean' | 'flat';
+  /** 书脊上是否画两道装饰线 */
+  band?: boolean;
+  /** 旧写法：等价于 pose: 'flat' / 'lean' */
+  flat?: boolean;
+  lean?: boolean;
+}
+
+/** 书架管理界面写下的编排（src/data/shelf-layout.json） */
+export interface ShelfLayout {
+  /** 格子 id → 这一格里书的顺序（文章 id）。没写进来的文章按分类、日期自动摆放 */
+  cells?: Record<string, string[]>;
+  /** 文章 id → 这本书的外观 */
+  books?: Record<string, BookPlacement>;
+}
+
 export interface PostInput {
   id: string;
   title: string;
@@ -50,7 +73,7 @@ export interface PostInput {
   words: number;
   tags: string[];
   description?: string;
-  book?: { height?: number; thickness?: number; flat?: boolean; lean?: boolean };
+  book?: BookPlacement;
 }
 
 export interface BookModel {
@@ -189,6 +212,8 @@ export interface ShelfConfig {
   tilt: { yaw: number; pitch: number };
   /** 视口高度（书架单位），决定书放大多少 */
   viewHeight: number;
+  /** 书架管理界面写下的编排 */
+  layout?: ShelfLayout;
 }
 
 export interface ShelfOptions {

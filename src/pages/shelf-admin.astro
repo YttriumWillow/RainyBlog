@@ -1,0 +1,57 @@
+---
+import '../styles/shelf.css';
+import '../styles/editor.css';
+import Base from '../layouts/Base.astro';
+import { cms } from '../data/cms';
+import { shelfConfig } from '../data/shelf';
+import { countWords, getPublishedPosts, postUrl } from '../lib/posts';
+import type { PostInput } from '../lib/shelf/types';
+
+const posts = await getPublishedPosts();
+const inputs: PostInput[] = posts.map((post) => ({
+  id: post.id,
+  title: post.data.title,
+  url: postUrl(post),
+  category: post.data.category,
+  date: post.data.date.toISOString(),
+  words: countWords(post.body ?? ''),
+  tags: post.data.tags,
+  description: post.data.description,
+  book: post.data.book,
+}));
+
+const payload = { posts: inputs, config: shelfConfig, repo: cms.repo, branch: cms.branch };
+const json = JSON.stringify(payload).replace(/</g, '\\u003c');
+---
+
+<Base title="书架管理" noindex>
+  <div class="editor wrap" data-editor>
+    <header class="editor__head">
+      <h1>书架管理</h1>
+      <p class="editor__status" data-status></p>
+      <div class="editor__actions">
+        <button type="button" data-act="reset">还原</button>
+        <button type="button" data-act="save">保存到 GitHub</button>
+      </div>
+    </header>
+
+    <div class="editor__body">
+      <div class="editor__stage" data-stage></div>
+      <aside class="editor__panel" data-panel></aside>
+    </div>
+
+    <div class="editor__auth">
+      <p>
+        保存需要 GitHub 令牌，和写作后台用的是同一个：Fine-grained token，只勾这个仓库，Contents 设为
+        Read and write。令牌只存在这台设备的浏览器里。
+      </p>
+      <input type="password" data-token placeholder="github_pat_…" autocomplete="off" />
+    </div>
+
+    <script type="application/json" data-editor-payload is:inline set:html={json} />
+  </div>
+</Base>
+
+<script>
+  import '../lib/shelf/editor';
+</script>

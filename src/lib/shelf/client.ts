@@ -249,8 +249,8 @@ function initShelf(root: HTMLElement) {
         },
       });
       mountedBefore = true;
-      // 标签交给场景定位（按像素），所以要挪到舞台下面
-      stage.insertBefore(labels, canvas);
+      // 标签交给场景定位（按像素），所以要挪到舞台下面；放在画布之后，才不会被画布盖住点不到
+      stage.insertBefore(labels, canvas.nextSibling);
       engine = 'webgl';
       scene.select(pinned);
       scene.setView(view);

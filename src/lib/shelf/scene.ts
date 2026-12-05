@@ -890,6 +890,33 @@ export async function mountShelf3D({
     return hits.length > 0 ? (hits[0].object.userData.bookId as string) : null;
   }
 
+  /** 指针落在哪一格上（书后面的空格也算）：把指针投到书架正面所在的平面上再判断 */
+  function pickCell(): string | null {
+    raycaster.setFromCamera(ndc, camera);
+    const { origin, direction } = raycaster.ray;
+    if (Math.abs(direction.z) < 1e-6) return null;
+    const s = (model.depth - origin.z) / direction.z;
+    if (s < 0) return null;
+    const x = origin.x + direction.x * s;
+    const y = origin.y + direction.y * s;
+    for (const c of model.compartments) {
+      // 接缝格的 x 越过了周期边界，所以三个周期都要试
+      for (const dx of [0, period, -period]) {
+        if (x + dx >= c.x && x + dx <= c.x + c.w && y >= c.y && y <= c.y + c.h) return c.id;
+      }
+    }
+    return null;
+  }
+
+  /** 点格子的空处或它的标签：聚焦并对准这一格 */
+  function focusCell(id: string) {
+    const cell = cellById.get(id);
+    if (!cell) return;
+    interacted = true;
+    settled = true;
+    aimAt(cell, tx);
+  }
+
   function setHover(id: string | null) {
     if (id === hovered) return;
     hovered = id;
@@ -956,7 +983,13 @@ export async function mountShelf3D({
     canvas.style.cursor = hovered ? 'pointer' : '';
     if (isClick) {
       trackPointer(e);
-      onSelect(pick());
+      const book = pick();
+      if (!book) {
+        // 点在格子的空处：自动定位到这一格
+        const cell = pickCell();
+        if (cell) focusCell(cell);
+      }
+      onSelect(book);
     } else {
       // 松手就对准最近的格子，不等惯性（拖起来才不拖沓）
       settled = true;
@@ -1029,9 +1062,17 @@ export async function mountShelf3D({
   const labelEls = [...stage.querySelectorAll<HTMLElement>('.shelf__label')];
   // 场景用 transform 定位，所以先把原来的 left / top 记下来，回退到 2D 线稿时还原
   const labelHome = labelEls.map((el) => ({ left: el.style.left, top: el.style.top }));
+  // 点标签：第一次点是定位到这一格；已经停在这一格时再点，才进入分类页
+  const onLabelClick = (e: Event) => {
+    const id = (e.currentTarget as HTMLElement).dataset.cell ?? '';
+    if (!id || id === focusId) return;
+    e.preventDefault();
+    focusCell(id);
+  };
   for (const el of labelEls) {
     el.style.left = '0';
     el.style.top = '0';
+    el.addEventListener('click', onLabelClick);
   }
   function updateLabels() {
     for (const el of labelEls) {
@@ -1269,6 +1310,7 @@ export async function mountShelf3D({
       stage.removeEventListener('wheel', onWheel);
       canvas.style.cursor = '';
       labelEls.forEach((el, i) => {
+        el.removeEventListener('click', onLabelClick);
         el.style.left = labelHome[i].left;
         el.style.top = labelHome[i].top;
         el.style.transform = '';

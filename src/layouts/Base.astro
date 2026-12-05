@@ -10,9 +10,12 @@ interface Props {
   description?: string;
   ogType?: 'website' | 'article';
   publishedTime?: Date;
+  /** 管理类页面：不让搜索引擎收录 */
+  noindex?: boolean;
 }
 
-const { title, description = site.description, ogType = 'website', publishedTime } = Astro.props;
+const { title, description = site.description, ogType = 'website', publishedTime, noindex } =
+  Astro.props;
 
 const base = Astro.site ?? new URL('https://blog.example.com');
 const canonical = new URL(Astro.url.pathname, base);
@@ -26,6 +29,7 @@ const fullTitle = title ? `${title} · ${site.title}` : `${site.title} — ${sit
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate" type="application/rss+xml" title={site.title} href="/rss.xml" />

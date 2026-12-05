@@ -1,0 +1,213 @@
+/* =========================================================
+   书架管理界面（/shelf-admin/）
+   ========================================================= */
+
+.editor {
+  padding-block: 2rem 3rem;
+}
+
+.editor__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.editor__head h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.editor__status {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 0.85rem;
+}
+
+.editor__status[data-kind='warn'] {
+  color: var(--accent);
+}
+
+.editor__actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+
+.editor__actions button {
+  padding: 0.35rem 0.95rem;
+  background: var(--paper);
+  border: var(--hair) solid var(--rule);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    color 0.15s var(--ease),
+    border-color 0.15s var(--ease);
+}
+
+.editor__actions button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.editor__actions button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.editor__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .editor__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.editor__stage {
+  padding: 0.75rem;
+  border: var(--hair) solid var(--rule-soft);
+}
+
+.editor__stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 每一格是一块透明的拖放区；书画在它上面 */
+.editor__cell {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.editor__cell[data-over] {
+  fill: var(--accent-soft);
+}
+
+.editor__stage .shelf-book {
+  cursor: grab;
+}
+
+.editor__stage .shelf-book[data-dragging] {
+  opacity: 0.35;
+}
+
+.editor__stage .shelf-book[data-over] .shelf-book__body {
+  stroke: var(--accent);
+  fill: var(--accent-soft);
+}
+
+.editor__ghost {
+  position: fixed;
+  z-index: 50;
+  padding: 0.2rem 0.55rem;
+  background: var(--paper);
+  border: var(--hair) solid var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -130%);
+}
+
+.editor__panel {
+  padding: 1rem;
+  border: var(--hair) solid var(--rule-soft);
+  font-size: 0.86rem;
+}
+
+.editor__empty {
+  margin: 0;
+  color: var(--ink-3);
+  line-height: 1.7;
+}
+
+.editor__title {
+  margin: 0 0 0.2rem;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.editor__meta {
+  margin: 0 0 1rem;
+  color: var(--ink-3);
+  font-size: 0.78rem;
+}
+
+.editor__field {
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0.95rem;
+}
+
+.editor__field > span {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-2);
+}
+
+.editor__field output {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+}
+
+.editor__field input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.editor__field select {
+  padding: 0.25rem 0.4rem;
+  background: var(--paper);
+  border: var(--hair) solid var(--rule);
+  color: var(--ink);
+  font: inherit;
+}
+
+.editor__check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+  color: var(--ink-2);
+}
+
+.editor__check input {
+  accent-color: var(--accent);
+}
+
+.editor__link {
+  font-size: 0.82rem;
+}
+
+.editor__auth {
+  margin-top: 1.25rem;
+  padding: 0.9rem 1rem;
+  border: var(--hair) solid var(--rule-soft);
+  font-size: 0.85rem;
+}
+
+.editor__auth p {
+  margin: 0 0 0.6rem;
+  color: var(--ink-2);
+}
+
+.editor__auth input {
+  width: min(100%, 26rem);
+  padding: 0.3rem 0.45rem;
+  background: var(--paper);
+  border: var(--hair) solid var(--rule);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}

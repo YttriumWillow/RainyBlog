@@ -24,7 +24,7 @@ const EPS = 1e-6;
 const round = (v: number) => Math.round(v * 1000) / 1000;
 const PAD = 1.3; // 格子左右留白
 const GAP = 0.18; // 书与书之间的缝
-const TOP_GAP = 2.2; // 书顶与格子顶的最小距离（给左上角的分类标签留出位置）
+export const TOP_GAP = 2.2; // 书顶与格子顶的最小距离（给左上角的分类标签留出位置）
 const MIN_CELL = 8; // 空格子最窄也要有这个宽度，避免出现细缝
 
 interface Rect {
@@ -113,7 +113,8 @@ function deriveBoards(cells: CellRect[], W: number, H: number, t: number): Rect[
   for (const [y, owners] of hLevels) {
     const blockers = cells
       .filter((c) => c.y < y + t - EPS && c.y + c.h > y + EPS)
-      .map((c): Span => [c.x, c.x + c.w]);
+      // 通高格两侧的竖隔板也算在挡板范围里：横板要停在隔板的外沿，不能穿进隔板里
+      .map((c): Span => [Math.max(0, c.x - t), Math.min(W, c.x + c.w + t)]);
     for (const [a0, b0] of mergeSpans(owners)) {
       for (const [x0, x1] of subtractSpans(a0, b0, blockers)) rects.push({ x: x0, y, w: x1 - x0, h: t });
     }
@@ -140,6 +141,7 @@ interface Item {
   d: number;
   inset: number;
   band: boolean;
+  pose: 'auto' | 'upright' | 'lean' | 'flat';
 }
 
 interface Group {
@@ -158,17 +160,21 @@ function planCell(
   rng: () => number,
 ): Group[] {
   const [hMin, hMax] = book.height;
-  const items: Item[] = posts.map((post) => ({
-    post,
-    t:
-      post.book?.thickness ??
-      clamp(book.minThickness + post.words / book.wordsPerUnit, book.minThickness, book.maxThickness) *
-        (0.92 + 0.16 * rng()),
-    h: maxH * (post.book?.height ?? hMin + (hMax - hMin) * rng()),
-    d: depth * (0.8 + 0.13 * rng()),
-    inset: 0.5 + rng() * 1.1,
-    band: rng() < book.bandChance,
-  }));
+  const items: Item[] = posts.map((post) => {
+    const look = post.book ?? {};
+    return {
+      post,
+      t:
+        look.thickness ??
+        clamp(book.minThickness + post.words / book.wordsPerUnit, book.minThickness, book.maxThickness) *
+          (0.92 + 0.16 * rng()),
+      h: maxH * (look.height ?? hMin + (hMax - hMin) * rng()),
+      d: depth * (0.8 + 0.13 * rng()),
+      inset: 0.5 + rng() * 1.1,
+      band: look.band ?? rng() < book.bandChance,
+      pose: look.pose ?? (look.flat ? 'flat' : look.lean ? 'lean' : 'auto'),
+    };
+  });
 
   const groups: Group[] = [];
   let i = 0;
@@ -176,14 +182,11 @@ function planCell(
   while (i < items.length) {
     const remaining = items.length - i;
     const r = rng();
-    // frontmatter 里可以单独指定这本书怎么摆
-    const override = items[i].post.book;
-    const forcedFlat = override?.flat === true;
-    const forcedLean = override?.lean === true;
-    const canStack = remaining >= 2 && !prevLean;
-    const canLean = remaining >= 2 && !prevLean;
-    if (forcedFlat || (canStack && r < book.stackChance)) {
-      const n = forcedFlat ? 1 : Math.min(remaining, 2 + Math.floor(rng() * 2));
+    // 这本书可以单独指定怎么摆；没指定（auto）就按概率随机
+    const pose = items[i].pose;
+    const groupable = remaining >= 2 && !prevLean && pose === 'auto';
+    if (pose === 'flat' || (groupable && r < book.stackChance)) {
+      const n = pose === 'flat' ? 1 : Math.min(remaining, 2 + Math.floor(rng() * 2));
       const members = items.slice(i, i + n);
       const maxLen = Math.min(maxH * 0.82, 13);
       for (const m of members) m.h = Math.min(m.h, maxLen);
@@ -191,7 +194,7 @@ function planCell(
       groups.push({ kind: 'stack', items: members, width: members[0].h, angle: 0 });
       i += n;
       prevLean = false;
-    } else if (forcedLean || (canLean && r < book.stackChance + book.leanChance)) {
+    } else if (pose === 'lean' || (groupable && r < book.stackChance + book.leanChance)) {
       const m = items[i];
       const angle = ((6 + rng() * 6) * Math.PI) / 180;
       groups.push({
@@ -330,15 +333,32 @@ export function buildShelf(posts: PostInput[], config: ShelfConfig, options: She
   const emptyW = config.emptyBay.width;
   const marginW = config.emptyBay.count * emptyW; // 内容区左边留出的宽度
 
-  // 分类 → 格子；没有对应格子的分类归到 fallback 格子
-  const fallback = rows.flatMap((r) => r.cells).find((c) => c.fallback);
+  // 书架管理界面写下的编排：哪本书放在哪一格、顺序如何、长什么样
+  const layout = config.layout ?? {};
+  const allCells = rows.flatMap((r) => r.cells);
+  const placed = new Map<string, { cell: string; index: number }>();
+  for (const [cellId, ids] of Object.entries(layout.cells ?? {})) {
+    ids.forEach((id, index) => {
+      if (!placed.has(id)) placed.set(id, { cell: cellId, index });
+    });
+  }
+
+  // 书 → 格子：编排里指定的优先，其次按分类，没有对应格子的归到 fallback 格子
+  const fallback = allCells.find((c) => c.fallback);
   const assigned = new Map<string, PostInput[]>();
   for (const post of posts) {
-    const cell = rows.flatMap((r) => r.cells).find((c) => c.category === post.category) ?? fallback;
+    const want = placed.get(post.id)?.cell;
+    const cell =
+      (want ? allCells.find((c) => c.id === want) : undefined) ??
+      allCells.find((c) => c.category === post.category) ??
+      fallback;
     if (!cell) continue;
+    // 编排里写了这本书的外观，就盖掉 frontmatter 里的写法
+    const look = layout.books?.[post.id];
+    const item = look ? { ...post, book: { ...post.book, ...look } } : post;
     const bucket = assigned.get(cell.id);
-    if (bucket) bucket.push(post);
-    else assigned.set(cell.id, [post]);
+    if (bucket) bucket.push(item);
+    else assigned.set(cell.id, [item]);
   }
 
   // 每个格子的自然宽度：书 + 留白 + 一点呼吸空间，夹在 min ~ max 之间
@@ -355,7 +375,15 @@ export function buildShelf(posts: PostInput[], config: ShelfConfig, options: She
     const y = yTop - row.h;
     rowYs.push(y);
     for (const def of row.cells) {
-      const cellPosts = (assigned.get(def.id) ?? []).sort((a, b) => b.date.localeCompare(a.date));
+      const cellPosts = (assigned.get(def.id) ?? []).sort((a, b) => {
+        // 编排里排好序的在前（按编排的顺序），其余按日期倒序
+        const pa = placed.get(a.id);
+        const pb = placed.get(b.id);
+        if (pa && pb) return pa.index - pb.index;
+        if (pa) return -1;
+        if (pb) return 1;
+        return b.date.localeCompare(a.date);
+      });
       const groups = def.category
         ? planCell(
             cellPosts,

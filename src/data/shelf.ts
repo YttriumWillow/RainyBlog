@@ -11,6 +11,7 @@
  * - 视角、放大倍数    → tilt / viewHeight
  */
 import type { ShelfConfig } from '../lib/shelf/types';
+import layout from './shelf-layout.json';
 
 export const shelfConfig: ShelfConfig = {
   /**
@@ -105,4 +106,10 @@ export const shelfConfig: ShelfConfig = {
   tilt: { yaw: -28, pitch: 17 },
   /** 视口高度（书架单位），决定书放大多少 */
   viewHeight: 38,
+
+  /**
+   * 书架管理界面（/shelf-admin/）写下的编排：哪本书放在哪一格、顺序如何、长什么样。
+   * 在那个界面里拖书、调滑块，然后"保存到 GitHub"就会改写 src/data/shelf-layout.json。
+   */
+  layout,
 };
