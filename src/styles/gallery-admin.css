@@ -1,0 +1,109 @@
+.gallery-admin { max-width: 64rem; padding-block: 1.5rem 4rem; font-size: .9rem; }
+.gallery-admin .admin-nav { margin-bottom: 0; }
+.ga-head, .ga-head > div, .ga-tools, .ga-upload, .ga-controls, .ga-controls div {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+.ga-head, .ga-upload {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 1.05rem;
+  border-bottom: 1px solid var(--rule);
+}
+.ga-head {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 2;
+  background: var(--paper);
+}
+.ga-head > div { flex-wrap: wrap; }
+.ga-head h1 { font-size: 1.8rem; margin: 0 .45rem 0 0; }
+.ga-head [data-count], .ga-upload p, .ga-help { color: var(--ink-2); font-size: .83rem; }
+.ga-tools a { color: var(--accent-ink); text-decoration: none; margin-right: .45rem; }
+.ga-tools button:not(.media-primary), .ga-controls div button {
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: .55rem .85rem;
+  border-radius: 3px;
+  font-size: .88rem;
+}
+.gallery-admin button:disabled { cursor: default; opacity: .48; }
+.gallery-admin button:enabled:hover { color: var(--accent-ink); }
+.ga-upload {
+  padding: clamp(1rem, 2.2vw, 1.7rem);
+  border: 1px dashed var(--rule-strong);
+  background: var(--paper-2);
+  margin: 1.5rem 0 .9rem;
+}
+.ga-upload.over { border-color: var(--accent); background: var(--accent-soft); }
+.ga-upload strong { font: 600 1.15rem var(--font-serif); }
+.ga-upload p { margin: .35rem 0 0; }
+.ga-batch { display: flex; gap: .6rem; align-items: center; margin-top: .7rem; font-size: .85rem; }
+.ga-batch input { padding: .3rem .5rem; min-width: 0; max-width: 64%; border: 1px solid var(--rule); color: var(--ink); background: var(--paper); font: inherit; }
+.ga-tools { flex-wrap: wrap; }
+.ga-tools [data-upload] { border-color: var(--ink-2); }
+.ga-status { margin: .5rem 0; color: var(--accent-ink); white-space: pre-wrap; overflow-wrap: anywhere; scroll-margin-top: 13rem; }
+.ga-status.error { padding: .65rem; border: 1px solid; }
+.ga-image {
+  display: grid;
+  grid-template-columns: minmax(9rem, .9fr) 2fr auto;
+  gap: clamp(.85rem, 2.5vw, 2rem);
+  align-items: center;
+  padding: 1.35rem 0;
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: 11rem;
+}
+.ga-thumb {
+  aspect-ratio: 1.48;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: .3rem;
+  min-width: 0;
+  position: relative;
+}
+.ga-thumb img { position: absolute; inset: .3rem; width: calc(100% - .6rem); height: calc(100% - .6rem); object-fit: contain; }
+.ga-thumb [data-rank] {
+  position: absolute;
+  left: .3rem;
+  top: .3rem;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  padding: .23rem .36rem;
+  font: .74rem/1.45 var(--font-mono);
+  color: var(--ink-2);
+}
+.ga-thumb [data-rank].front { color: var(--accent-ink); }
+.ga-text { display: grid; gap: .8rem; min-width: 0; }
+.ga-text label { display: flex; align-items: baseline; color: var(--ink-2); gap: .8rem; }
+.ga-text label span { flex: none; }
+.ga-text :is(input, textarea) {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  font: .94rem/1.6 var(--font-sans);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: .5rem .65rem;
+  resize: vertical;
+  border-radius: 2px;
+}
+.ga-controls { flex-direction: column; align-items: flex-start; }
+.ga-controls label { cursor: pointer; }
+.ga-controls input { accent-color: var(--crimson); margin: 0 .25rem 0 0; }
+.ga-controls div { gap: .25rem; }
+.ga-controls div button { padding: .25rem .5rem; font-size: .84rem; height: 2.1rem; }
+.ga-controls [data-remove] { font-size: .8rem; color: var(--ink-3); }
+@media (max-width: 720px) {
+  .gallery-admin { padding-top: 1rem; }
+  .ga-head { padding-block: .65rem; }
+  .ga-head h1 { font-size: 1.45rem; }
+  .ga-tools { gap: .5rem; }
+  .ga-tools :is(button, a) { font-size: .82rem; }
+  .ga-tools button:not(.media-primary), .ga-tools .media-primary { font-size: .82rem; padding: .48rem .65rem; }
+  .ga-image { grid-template-columns: minmax(0,1fr) auto; gap: .85rem; scroll-margin-top: 13rem; }
+  .ga-controls { grid-column: 2; grid-row: 1; }
+  .ga-thumb { max-height: 12rem; width: 100%; }
+  .ga-text { grid-column: 1 / -1; }
+  .ga-upload { margin-top: 1rem; }
+}

@@ -1,0 +1,53 @@
+---
+import AdminNav from '../../../components/AdminNav.astro';
+import PostForm from '../../../components/PostForm.astro';
+import Base from '../../../layouts/Base.astro';
+import { writingCategories } from '../../../lib/posts';
+import { afterSave, emptyForm, parsePostForm, readPostForm } from '../../../lib/admin/form';
+import { assertSameOrigin } from '../../../lib/auth/guard';
+import { createArticle } from '../../../lib/content/working';
+import { statusLabel } from '../../../lib/content/publication';
+import ClearSavedDraft from '../../../components/ClearSavedDraft.astro';
+import '../../../styles/admin.css';
+
+let values = emptyForm();
+let errors: string[] = [];
+
+if (Astro.request.method === 'POST') {
+  const denied = assertSameOrigin(Astro.request);
+  if (denied) return denied;
+
+  const form = await Astro.request.formData();
+  values = readPostForm(form);
+  const parsed = parsePostForm(values);
+  if (!parsed.ok) {
+    errors = parsed.errors;
+  } else {
+    try {
+      await createArticle({ data: parsed.data, body: values.body, fileName: values.fileName });
+      return Astro.redirect(afterSave(form, statusLabel(parsed.data) + ' · ' + parsed.data.title), 303);
+    } catch (error) {
+      errors = [(error as Error).message];
+    }
+  }
+  // 校验没过：表单原样回填，状态码 400
+  Astro.response.status = 400;
+}
+
+const categories = await writingCategories();
+---
+
+<Base title="新建文章" noindex>
+  <div class="admin wrap">
+    <AdminNav />
+    <ClearSavedDraft />
+    <h1>新建文章</h1>
+    <PostForm
+      action="/admin/posts/new/"
+      values={values}
+      errors={errors}
+      categories={categories}
+      mode="new"
+    />
+  </div>
+</Base>

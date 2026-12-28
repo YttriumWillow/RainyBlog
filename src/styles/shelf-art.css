@@ -1,0 +1,108 @@
+/* 书架和陈列预览共用的栗紫线稿。实色纸底可遮住抽书时穿过书后的横梁。 */
+.archive-wall,
+.shelf-admin {
+  --shade-ink: var(--crimson-deep);
+  --wire: var(--crimson);
+  --line-ink: var(--ink);
+  --face-base: var(--card);
+  --face-top: color-mix(in srgb, var(--crimson-soft) 14%, var(--card));
+  --face-side: color-mix(in srgb, var(--crimson) 26%, var(--card));
+}
+
+[data-theme='dark'] :is(.archive-wall, .shelf-admin) {
+  --shade-ink: var(--paper);
+  --wire: var(--crimson-bright);
+  --line-ink: var(--ink);
+  --face-base: var(--card);
+  --face-top: color-mix(in srgb, var(--crimson-bright) 20%, var(--paper-2));
+  --face-side: color-mix(in srgb, var(--crimson) 36%, var(--paper-2));
+}
+
+/* 浅色模式下 5 级书脊明度取自暖栗紫/绛红古典色调 */
+:is(.archive-wall, .shelf-admin) [data-tone='xuan'] {
+  --book-front: var(--card);
+  --book-side: color-mix(in srgb, var(--paper-3) 74%, var(--card));
+  --book-top: #fdf7f4;
+}
+:is(.archive-wall, .shelf-admin) [data-tone='zhe'] {
+  --book-front: var(--paper-2);
+  --book-side: color-mix(in srgb, var(--crimson-soft) 32%, var(--paper-2));
+  --book-top: var(--card);
+}
+:is(.archive-wall, .shelf-admin) [data-tone='yanzhi'] {
+  --book-front: color-mix(in srgb, var(--crimson-soft) 30%, var(--card));
+  --book-side: color-mix(in srgb, var(--crimson-soft) 52%, var(--card));
+  --book-top: var(--paper-2);
+}
+:is(.archive-wall, .shelf-admin) [data-tone='dai'] {
+  --book-front: color-mix(in srgb, var(--crimson) 38%, var(--card));
+  --book-side: color-mix(in srgb, var(--crimson) 60%, var(--card));
+  --book-top: var(--paper-3);
+}
+:is(.archive-wall, .shelf-admin) [data-tone='jiang'] {
+  --book-front: var(--crimson);
+  --book-side: var(--crimson-deep);
+  --book-top: var(--paper-2);
+  --book-stroke: var(--crimson-deep);
+}
+:is(.archive-wall, .shelf-admin) [data-tone='jiang'] .spine-title {
+  fill: var(--on-crimson);
+}
+[data-theme='dark'] :is(.archive-wall, .shelf-admin) [data-tone='xuan'] {
+  --tint: 4%;
+  --side-tint: 17%;
+  --book-top: color-mix(in srgb, var(--ink) 16%, var(--paper-3));
+}
+[data-theme='dark'] :is(.archive-wall, .shelf-admin) [data-tone='zhe'] {
+  --tint: 11%;
+  --side-tint: 25%;
+  --book-top: color-mix(in srgb, var(--ink-2) 18%, var(--paper-3));
+}
+[data-theme='dark'] :is(.archive-wall, .shelf-admin) [data-tone='yanzhi'] {
+  --tint: 20%;
+  --side-tint: 35%;
+  --book-top: color-mix(in srgb, var(--crimson-bright) 22%, var(--paper-3));
+}
+[data-theme='dark'] :is(.archive-wall, .shelf-admin) [data-tone='dai'] {
+  --tint: 30%;
+  --side-tint: 46%;
+  --book-top: color-mix(in srgb, var(--crimson-bright) 26%, var(--paper-3));
+}
+[data-theme='dark'] :is(.archive-wall, .shelf-admin) [data-tone='jiang'] {
+  --tint: 44%;
+  --side-tint: 62%;
+  --book-top: color-mix(in srgb, var(--ink) 20%, var(--paper-3));
+  --book-stroke: var(--crimson-bright);
+}
+[data-theme='dark'] :is(.archive-wall, .shelf-admin) [data-tone] {
+  --book-front: color-mix(in srgb, var(--crimson) var(--tint), var(--card));
+  --book-side: color-mix(in srgb, var(--crimson) var(--side-tint), var(--paper-2));
+}
+.mini-prism {
+  width: 100%;
+  height: 100%;
+  stroke: var(--wire);
+  stroke-width: 2;
+}
+.mini-prism text {
+  stroke: none;
+  fill: var(--line-ink);
+  writing-mode: vertical-rl;
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+.book-face--front { fill: var(--book-front) }
+.book-face--right { fill: var(--book-side) }
+.book-pages--top, .book-cover-detail {
+  fill: none;
+  stroke: color-mix(in srgb, var(--wire) 54%, transparent);
+  stroke-width: .8px;
+}
+.book-spine-thread { fill: none }
+:is(.archive-wall,.shelf-admin) .paper-block {
+  fill: var(--book-top, var(--face-top));
+  stroke: var(--wire);
+  stroke-width: .8;
+}
+.archive-wall .binding-light { fill:url(#binding-light); stroke:none }
+.archive-wall .cover-light { fill:url(#cover-light); stroke:none }

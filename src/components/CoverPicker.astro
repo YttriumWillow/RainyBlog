@@ -1,0 +1,59 @@
+---
+import { IMAGE_ACCEPT } from '../lib/images';
+import CoverPrint from './CoverPrint.astro';
+import PhotoBrowser from './PhotoBrowser.astro';
+import '../styles/media.css';
+import '../styles/cover-picker.css';
+---
+<CoverPrint />
+<div class="sa-covers">
+  <button type="button" data-cover-open aria-haspopup="dialog">
+    <span class="cover-face" data-cover-mini aria-hidden="true"></span>
+    <span><b>书籍封面</b><span data-cover-label>选择封面</span></span>
+  </button>
+  <button type="button" data-cover-reset hidden>恢复默认</button>
+</div>
+<dialog class="media-dialog cover-picker" aria-labelledby="cover-picker-title" data-cover-picker>
+  <header>
+    <h2 id="cover-picker-title">选择书籍封面</h2>
+    <button type="button" data-cover-close aria-label="取消选择">×</button>
+  </header>
+  <div class="cp-layout">
+    <section class="cp-sample" data-cover-sample>
+      <span class="cover-face" data-cover-face aria-hidden="true"></span>
+      <div>
+        <h3 data-cover-title></h3>
+        <div class="sa-options cp-styles" role="group" aria-label="封面风格">
+          <button type="button" data-print="original">原图</button>
+          <button type="button" data-print="wash">淡彩</button>
+          <button type="button" data-print="ink">墨印</button>
+        </div>
+        <div class="sa-options" role="group" aria-label="封面适配">
+          <button type="button" data-fit="cover">裁切铺满</button>
+          <button type="button" data-fit="contain">完整留白</button>
+        </div>
+        <label class="cp-position">取景位置
+          <input type="range" data-cover-focus min="0" max="100" value="50" />
+        </label>
+        <button type="button" data-cover-theme>预览深色</button>
+      </div>
+    </section>
+    <section class="cp-pictures">
+      <PhotoBrowser />
+      <div class="cp-manual">
+        <div><button type="button" data-cover-upload>上传封面</button>
+          <input type="file" accept={IMAGE_ACCEPT} data-cover-file hidden />
+          <small>单张最多 8 MB，不加入画廊</small>
+        </div>
+        <label>手动指定图片地址
+          <input type="text" data-cover-src inputmode="url" spellcheck="false" autocomplete="off"
+            placeholder="/uploads/… 或 https://…" maxlength="2048" />
+        </label>
+      </div>
+    </section>
+  </div>
+  <footer>
+    <span role="status" data-cover-status></span>
+    <button type="button" data-cover-apply class="media-primary" disabled>用作封面</button>
+  </footer>
+</dialog>

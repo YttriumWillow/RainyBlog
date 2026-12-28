@@ -1,0 +1,76 @@
+---
+import Base from '../../layouts/Base.astro';
+import { assertSameOrigin, checkLoginRate, clearLoginFailures, clientIp, recordLoginFailure } from '../../lib/auth/guard';
+import { verifyPassword } from '../../lib/auth/password';
+import { createSessionToken, sessionCookieHeader } from '../../lib/auth/session';
+import '../../styles/admin.css';
+
+/**
+ * next 只允许站内路径。
+ * 不检查的话，别人可以做一个链接 /admin/login/?next=https://evil.example 骗你登录，
+ * 登录成功后再把你送到别的网站（开放重定向）。
+ */
+function safeNext(value: string | null | undefined): string {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/admin/';
+  return value;
+}
+
+let error = '';
+let status = 200;
+const next = safeNext(Astro.url.searchParams.get('next'));
+
+if (Astro.request.method === 'POST') {
+  const denied = assertSameOrigin(Astro.request);
+  if (denied) return denied;
+
+  const form = await Astro.request.formData();
+  const user = String(form.get('user') ?? '');
+  const password = String(form.get('password') ?? '');
+  const target = safeNext(String(form.get('next') ?? ''));
+  const ip = clientIp(Astro.request);
+  const rate = checkLoginRate(ip);
+
+  if (!rate.ok) {
+    error = '失败次数太多，请 ' + Math.ceil(rate.retryAfter / 60) + ' 分钟后再试。';
+    status = 429;
+    // Retry-After 是标准响应头：浏览器、爬虫都知道"过多久再来"
+    Astro.response.headers.set('Retry-After', String(rate.retryAfter));
+  } else if (
+    process.env.ADMIN_USER &&
+    user === process.env.ADMIN_USER &&
+    verifyPassword(password, process.env.ADMIN_PASSWORD_HASH ?? '')
+  ) {
+    clearLoginFailures(ip);
+    // 自己拼这个 303 响应：直接 return Astro.redirect() 的话，Cookie 没法一起带上。
+    // 303 而不是 302：登录成功后浏览器应该用 GET 去拿目标页，而不是把表单再 POST 一遍。
+    const headers = new Headers({ location: target });
+    headers.append('set-cookie', sessionCookieHeader(createSessionToken(user)));
+    return new Response(null, { status: 303, headers });
+  } else {
+    recordLoginFailure(ip);
+    error = '用户名或密码不对。';
+    status = 401;
+  }
+}
+
+Astro.response.status = status;
+---
+
+<Base title="登录" noindex>
+  <div class="admin-login">
+    <h1>登录</h1>
+    {error && <p class="admin-error" role="alert">{error}</p>}
+    <form class="admin-form" method="post" action="/admin/login/">
+      <input type="hidden" name="next" value={next} />
+      <label class="admin-field">
+        <span>用户名</span>
+        <input type="text" name="user" autocomplete="username" required />
+      </label>
+      <label class="admin-field">
+        <span>密码</span>
+        <input type="password" name="password" autocomplete="current-password" required />
+      </label>
+      <button type="submit" class="admin-primary">登录</button>
+    </form>
+  </div>
+</Base>

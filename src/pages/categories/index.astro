@@ -1,0 +1,17 @@
+---
+import PostExplorer from '../../components/PostExplorer.astro';
+import Base from '../../layouts/Base.astro';
+import { getPublishedPosts, groupByCategory } from '../../lib/posts';
+
+const groups = groupByCategory(await getPublishedPosts());
+---
+
+<Base title="分类" description="按书架分类浏览文章。">
+  <div class="wrap">
+    <PostExplorer
+      eyebrow="书架分类"
+      title="分类"
+      description={`共 ${groups.size} 个分类，每个分类在书架上独立陈列。`}
+    />
+  </div>
+</Base>

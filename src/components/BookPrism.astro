@@ -1,0 +1,34 @@
+---
+import '../styles/shelf-art.css';
+interface Props {
+  title?: string;
+  stitches?: 4 | 6;
+  mini?: boolean;
+  width?: number;
+  height?: number;
+  units?: number;
+}
+const { title, stitches = 4, mini, width: w = 56, height: h = 150, units = 6 } = Astro.props;
+const dx = Math.min(22, w * .34);
+const dy = 16;
+const s = w - dx;
+const side = `M${s} ${dy}L${w} 0V${h-dy}L${s} ${h}Z`;
+const head = (x: number, t: number) => `${x + dx*t} ${dy*(1-t)}`;
+const thread = Array.from({length: stitches}, (_, i) =>
+  `M${s*.76} ${dy+(h-dy)*(i+1)/(stitches+1)}H${s}`).join(' ');
+---
+<svg class={mini ? 'mini-prism' : title ? 'shelf-spine' : 'scenery-prism'}
+  style={{ '--cover-run': dx + 'px' }} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+  <path class="book-face--right" d={`M0 ${dy}L${dx} 0H${w}L${s} ${dy}Z`} />
+  <path class="paper-block" d={`M${head(2,.14)}L${head(2,.94)}L${head(s-2,.94)}L${head(s-2,.14)}Z`} />
+  <path class="book-pages--top" d={[.13,.22,.41,.57,.63,.82].map(f => `M${head(s*f,.15)}L${head(s*f,.93)}`).join(' ')} />
+  <path class="book-face--right" d={side} />
+  {!mini && <path class="cover-light" d={side} />}
+  <path class="book-cover-detail" d={`M${s+3} 20L${w-3} 8V${h-21}L${s+3} ${h-9}Z`} />
+  <rect class="book-face--front" y={dy} width={s} height={h-dy} />
+  {!mini && <rect class="binding-light" y={dy} width={s} height={h-dy} />}
+  {title && <>
+    <path class="book-spine-thread" d={`M${s*.76} ${dy}V${h} ${thread}`} />
+    <text class="spine-title" x={s*.38} y={(h+dy)/2} font-size={Math.min(14.5,s*.44,(h-dy)*.65/units)}>{title}</text>
+  </>}
+</svg>

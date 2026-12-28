@@ -1,0 +1,16 @@
+---
+import { decodeParam, getPublishedPosts } from '../../lib/posts';
+
+// 兼容原来的标签链接，保留搜索和排序等参数。
+const name = decodeParam(Astro.params.tag);
+const exists = (await getPublishedPosts()).some((post) => post.data.tags.includes(name));
+
+if (!exists) {
+  // 没有任何文章带这个标签：当成不存在的页面
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+const params = new URLSearchParams(Astro.url.searchParams);
+if (!params.has('tag')) params.set('tag', name);
+return Astro.redirect(`/archive/?${params.toString()}`, 301);
+---

@@ -1,0 +1,517 @@
+/* =========================================================
+   写作后台：表单、列表、状态提示。
+   颜色、字体全部沿用 global.css 里的变量，所以深色模式自动跟着变。
+   ========================================================= */
+
+.admin {
+  padding-block: 2rem 3rem;
+  max-width: 56rem;
+  overflow-wrap: anywhere;
+}
+.admin [hidden] { display: none !important; }
+.admin-form { grid-template-columns: minmax(0, 1fr); }
+.admin-form > * { min-inline-size: 0; }
+.admin-form .admin-check input { flex: none; }
+
+.admin h1 {
+  margin: 0 0 1.2rem;
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+}
+
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.2rem;
+  padding-bottom: 0.9rem;
+  margin-bottom: 1.6rem;
+  border-bottom: var(--hair) solid var(--rule-soft);
+  font-size: 0.92rem;
+}
+
+.admin-nav a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.admin-nav a:hover,
+.admin-nav a[aria-current='page'] {
+  color: var(--accent);
+}
+
+.admin-nav__logout {
+  margin-left: auto;
+}
+
+.admin-nav__logout button {
+  color: var(--ink-3);
+  font-size: 0.92rem;
+}
+
+.admin-nav__logout button:hover {
+  color: var(--accent);
+}
+
+/* ---------- 表单 ---------- */
+
+.admin-form {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.admin-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) 1fr;
+  gap: 1.1rem;
+}
+
+@media (max-width: 40rem) {
+  .admin-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.admin-field > span {
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+
+.admin-field small,
+.admin-note {
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}
+
+.admin-field input,
+.admin-field textarea,
+.admin-field select {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--hair) solid var(--rule-soft);
+  border-radius: 3px;
+  transition: border-color 0.15s var(--ease);
+}
+
+.admin-field input:focus,
+.admin-field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* 正文是 Markdown 源码：用等宽字体在这里是"真正的代码"，符合全站字体约定 */
+.admin-field textarea[name='body'] {
+  font-family: var(--font-code);
+  font-size: 0.9rem;
+  line-height: 1.7;
+  tab-size: 2;
+}
+
+.admin-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+}
+
+.admin-error {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: var(--hair) solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.9rem;
+}
+
+.admin-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  font-size: 0.86rem;
+}
+
+.admin-tools button,
+.admin-upload {
+  padding: 0.3rem 0.8rem;
+  border: var(--hair) solid var(--rule-soft);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s var(--ease),
+    color 0.15s var(--ease);
+}
+
+.admin-tools button:hover,
+.admin-upload:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.admin-status {
+  color: var(--ink-3);
+}
+
+.admin-preview {
+  padding: 1rem 1.2rem;
+  border: var(--hair) solid var(--rule-soft);
+  background: var(--paper-2);
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.admin-form input[type="datetime-local"] { min-width: 0; color-scheme: light; }
+[data-theme="dark"] .admin-form input[type="datetime-local"] { color-scheme: dark; }
+.admin-form .admin-field, .admin-form .admin-row > *, .admin-form { min-width: 0; }
+
+.admin-primary {
+  padding: 0.45rem 1.4rem;
+  border: var(--hair) solid var(--rule);
+  border-radius: 999px;
+  font-weight: 600;
+  transition:
+    background 0.15s var(--ease),
+    color 0.15s var(--ease),
+    border-color 0.15s var(--ease);
+}
+
+.admin-primary:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--paper);
+}
+
+/* ---------- 列表 ---------- */
+
+.admin-msg {
+  margin: 0 0 1rem;
+  padding: 0.55rem 0.8rem;
+  border-left: 2px solid var(--accent);
+  background: var(--paper-2);
+  font-size: 0.9rem;
+}
+
+.admin-panel {
+  margin-bottom: 1.6rem;
+  padding: 0.8rem 1rem;
+  border: var(--hair) solid var(--rule-soft);
+  font-size: 0.9rem;
+}
+
+.admin-panel h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+
+.admin-panel p {
+  margin: 0.2rem 0;
+}
+
+.admin-panel--warn {
+  border-color: var(--accent);
+}
+
+.admin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--hair) solid var(--rule);
+}
+
+.admin-list > li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.6rem 1rem;
+  padding-block: 0.7rem;
+  border-bottom: var(--hair) solid var(--rule-soft);
+}
+
+.admin-list__date {
+  font-size: 0.8rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-list__title {
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+}
+
+.admin-list__title a {
+  text-decoration: none;
+}
+
+.admin-list__meta {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}
+
+.admin-list__draft {
+  color: var(--accent-ink);
+}
+
+.admin-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  white-space: nowrap;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 48rem) {
+  .admin-list > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: .45rem .65rem;
+    padding-block: 1rem;
+  }
+  .admin-list__date { grid-column: 2; grid-row: 1; padding-top: .15rem; }
+  .admin-list > li > span:nth-child(2) { grid-column: 1; grid-row: 1; }
+  .admin-list__meta { margin-top: .25rem; }
+  .admin-list__actions { grid-column: 1 / -1; }
+  .admin-list__actions :is(button,a) { display: inline-block; padding-block: .25rem; }
+  .admin-nav { gap: .6rem 1rem; }
+  .admin-panel .admin-sublist > li { padding-inline: 0; }
+}
+
+.admin-list__actions a,
+.admin-list__actions button {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.admin-list__actions a:hover,
+.admin-list__actions button:hover {
+  color: var(--accent);
+}
+
+/* 登录页 */
+
+.admin-login {
+  width: min(100% - 2.5rem, 22rem);
+  margin: 5rem auto;
+}
+
+.admin-login h1 {
+  margin: 0 0 1.2rem;
+  font-size: 1.5rem;
+}
+
+.admin-login .admin-form {
+  gap: 0.9rem;
+}
+
+.admin-login .admin-primary {
+  justify-self: start;
+}
+
+/* ---------- 状态标签、历史版本面板、回收站 ---------- */
+
+.admin-statebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.65rem;
+  border: var(--hair) solid var(--rule);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.admin-badge--pub {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.admin-badge--draft {
+  background: var(--paper-2);
+  color: var(--ink-2);
+}
+
+.admin-badge--dirty {
+  border-color: var(--gold, var(--accent));
+  background: var(--gold-soft, var(--accent-soft));
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.admin-secondary {
+  padding: 0.45rem 1.2rem;
+  border: var(--hair) solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink-2);
+  transition:
+    border-color 0.15s var(--ease),
+    color 0.15s var(--ease);
+}
+
+.admin-secondary:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.admin-danger {
+  padding: 0.4rem 1rem;
+  border: var(--hair) solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent-ink);
+  font-size: 0.88rem;
+}
+
+.admin-danger:hover {
+  background: var(--accent);
+  color: var(--on-crimson, var(--paper));
+}
+
+.admin-danger-text {
+  color: var(--accent-ink);
+}
+
+.admin-edit-footer {
+  margin-top: 1.4rem;
+  padding-top: 1rem;
+  border-top: var(--hair) solid var(--rule-soft);
+}
+
+.admin-panel--meta {
+  background: var(--card, var(--paper));
+}
+
+.admin-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.admin-panel__head h2 {
+  margin: 0;
+}
+
+.admin-panel__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 0.84rem;
+}
+
+.admin-panel__head-actions button,
+.admin-drawer__toolbar button {
+  padding: 0.25rem 0.75rem;
+  border: var(--hair) solid var(--rule);
+  border-radius: 999px;
+  font-size: 0.82rem;
+}
+
+.admin-panel__head-actions button:hover,
+.admin-drawer__toolbar button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.admin-tag {
+  display: inline-block;
+  padding: 0.08rem 0.48rem;
+  border: var(--hair) solid var(--rule);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  background: var(--paper-2);
+}
+
+.admin-list__pub {
+  color: var(--ink-3);
+}
+
+.admin-drawer,
+.admin-trash,
+.admin-history-inline {
+  margin-top: 1.8rem;
+  background: var(--card, var(--paper));
+}
+
+.admin-drawer__toolbar {
+  margin-bottom: 0.7rem;
+}
+
+.admin-sublist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--hair) solid var(--rule-soft);
+}
+
+.admin-sublist > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.55rem 0.4rem;
+  border-bottom: var(--hair) solid var(--rule-soft);
+}
+
+.admin-sublist > li.is-selected {
+  background: var(--accent-soft);
+}
+
+.admin-sublist__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+}
+
+.admin-snapshot-preview {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: var(--hair) solid var(--rule);
+}
+
+.admin-raw {
+  margin-top: 0.75rem;
+  font-size: 0.82rem;
+}
+
+.admin-raw pre {
+  max-height: 18rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border: var(--hair) solid var(--rule-soft);
+  background: var(--paper-2);
+}
+
+.admin-close {
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.admin-close:hover {
+  color: var(--accent);
+}

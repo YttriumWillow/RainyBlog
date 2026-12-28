@@ -1,0 +1,40 @@
+---
+import ArchiveWall from '../components/ArchiveWall.astro';
+import PostList from '../components/PostList.astro';
+import Base from '../layouts/Base.astro';
+import { getPublishedPosts } from '../lib/posts';
+import { lastChange } from '../lib/content/publication';
+import { featuredImages } from '../lib/gallery';
+import { previewSrc } from '../lib/images';
+
+const [posts, photos] = await Promise.all([getPublishedPosts(), featuredImages()]);
+---
+
+<Base>
+  <ArchiveWall posts={posts} />
+
+  {(posts.length > 0 || photos.length > 0) && <div class="home-lower wrap" id="below-shelf" tabindex="-1">
+    {posts.length > 0 && <section aria-labelledby="recent-title">
+      <div class="home-recent__head">
+        <h2 id="recent-title">最近更新</h2>
+        <a href="/archive/">查看全部 {posts.length} 篇 →</a>
+      </div>
+      <PostList posts={[...posts].sort((a,b) => lastChange(b.data) - lastChange(a.data)).slice(0, 6)} />
+    </section>}
+    {photos.length > 0 && <section class="home-gallery" aria-labelledby="gallery-title">
+      <div class="home-recent__head">
+        <h2 id="gallery-title">精选画廊</h2>
+        <a href="/gallery/">查看全部 {photos.length} 幅 →</a>
+      </div>
+      <div class="home-prints">
+        {photos.slice(0, 3).map(({ src, title, caption, ratio }, i) => (
+          <a href={'/gallery/#photo-' + src.split('/').pop()}
+            style={`--ratio:${Math.min(2.5, Math.max(.55, ratio ?? 1.4))}`}>
+            <img loading="lazy" decoding="async" src={previewSrc(src)} alt={caption || title || '作品 ' + (i+1)} />
+            {title && <span>{title}</span>}
+          </a>
+        ))}
+      </div>
+    </section>}
+  </div>}
+</Base>

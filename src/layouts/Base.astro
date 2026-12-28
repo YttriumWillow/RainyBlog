@@ -1,0 +1,91 @@
+---
+import '../styles/typefaces.css';
+import '../styles/global.css';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { loadSiteConfig } from '../data/site';
+import { ClientRouter } from 'astro:transitions';
+
+interface Props {
+  title?: string;
+  description?: string;
+  ogType?: 'website' | 'article';
+  publishedTime?: Date;
+  hero?: string;
+  /** 管理类页面：不让搜索引擎收录 */
+  noindex?: boolean;
+}
+
+const { title, description, ogType = 'website', publishedTime, noindex, hero } = Astro.props;
+const site = await loadSiteConfig();
+
+const resolvedDesc = description ?? site.description;
+
+const base = Astro.site ?? new URL('https://blog.example.com');
+const canonical = new URL(Astro.url.pathname, base);
+const fullTitle = title ? `${title} · ${site.title}` : site.title;
+// 只接管公共阅读路径。写作表单、登录和后台继续使用独立文档。
+const reading = !noindex && /^\/(?:gallery\/|archive\/|about\/|posts\/.+)?$/.test(Astro.url.pathname);
+---
+
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={resolvedDesc} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate" type="application/rss+xml" title={site.title} href="/rss.xml" />
+    <link rel="sitemap" href="/sitemap.xml" />
+    <meta property="og:site_name" content={site.title} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={resolvedDesc} />
+    <meta property="og:url" content={canonical} />
+    {
+      publishedTime && (
+        <meta property="article:published_time" content={publishedTime.toISOString()} />
+      )
+    }
+    {hero && <meta property="og:image" content={new URL(hero, base)} />}
+    <meta name="twitter:card" content={hero ? 'summary_large_image' : 'summary'} />
+    <meta name="generator" content={Astro.generator} />
+    {reading && <ClientRouter fallback="swap" />}
+    <script is:inline>
+      (() => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem('theme');
+        } catch {}
+        const dark = saved
+          ? saved === 'dark'
+          : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+    <script>
+      document.addEventListener('astro:before-swap', event => {
+        // 服务器返回的默认纸色是浅色，切页截图前就沿用读者选择的主题。
+        event.newDocument.documentElement.dataset.theme = document.documentElement.dataset.theme;
+        // 路由在页面脚本启动前就会恢复滚动位置，先为整个书架预留高度。
+        event.newDocument.querySelector('[data-archive-wall]:has([data-shelf-model])')?.classList.add('entering');
+      });
+      document.addEventListener('astro:after-swap', () => {
+        if (!location.hash && document.activeElement === document.body) {
+          document.getElementById('main')?.focus({ preventScroll: true });
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <Header />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>

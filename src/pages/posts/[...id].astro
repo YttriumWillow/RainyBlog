@@ -1,0 +1,182 @@
+---
+import 'katex/dist/katex.min.css';
+import '../../styles/markdown.css';
+import Icon from '../../components/Icon.astro';
+import Toc from '../../components/Toc.astro';
+import Base from '../../layouts/Base.astro';
+import { adminEnabled, readSession } from '../../lib/auth/guard';
+import { getPost } from '../../lib/content/posts';
+import { isListed, lastChange } from '../../lib/content/publication';
+import { renderPost } from '../../lib/content/render';
+import {
+  categoryUrl,
+  countWords,
+  decodeParam,
+  formatDate,
+  getPublishedPosts,
+  postUrl,
+  readingMinutes,
+  tagUrl,
+} from '../../lib/posts';
+
+// 按需渲染：没有 getStaticPaths 了。URL 里的 id 就是文件名（去掉 .md），
+// 每次请求都去文章目录里找它，所以后台刚保存的文章立刻就能打开。
+const id = decodeParam(Astro.params.id);
+const post = await getPost(id);
+const showEdit = adminEnabled() && !!readSession(Astro.request);
+if (adminEnabled()) Astro.response.headers.append('Vary', 'Cookie');
+if (showEdit) Astro.response.headers.set('Cache-Control', 'private, no-store');
+
+if (!post) {
+  // 不存在的文章（或者是草稿）：渲染 404 页面，并且把状态码设成 404。
+  // 只 rewrite 不改状态码的话，浏览器和搜索引擎会以为页面存在。
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+// 正文在这里渲染（请求时），和 Astro 构建时用的是同一套管线
+const { html, headings } = await renderPost(post);
+const words = countWords(post.body);
+const minutes = readingMinutes(words);
+
+// 上下篇文章：列表按时间倒序，所以 index - 1 更新、index + 1 更旧
+const all = await getPublishedPosts();
+const index = all.findIndex((p) => p.id === post.id);
+const newer = index >= 0 ? all[index - 1] : undefined;
+const older = index >= 0 ? all[index + 1] : undefined;
+const listed = isListed(post.data);
+const updated = formatDate(new Date(lastChange(post.data) + 8 * 3600000));
+if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+
+<Base
+  title={post.data.title}
+  description={post.data.description}
+  ogType="article"
+  noindex={!listed}
+  hero={post.data.hero}
+  publishedTime={post.data.publishedAt ?? post.data.date}
+>
+  <div class="article-shell wrap">
+    <article class="article">
+      <div class="article-actions" data-article-actions>
+        <a class="article__back" href={listed ? `/?book=${encodeURIComponent(post.id)}` : '/'}>
+          <Icon name="arrow-left" /> 回到书架
+        </a>
+        <button type="button" data-share hidden><Icon name="share" /> 分享</button>
+        {showEdit && (
+          <a data-edit href={`/admin/posts/${encodeURIComponent(post.id)}/`} data-astro-reload>
+            <Icon name="edit" /> 编辑
+          </a>
+        )}
+        <span role="status" aria-live="polite" data-share-status></span>
+      </div>
+
+      <header class="article__header">
+        {post.data.hero && <img class="article__hero" src={post.data.hero} alt=""
+          referrerpolicy="no-referrer" fetchpriority="high"
+          style={`object-position:50% ${post.data.heroFocus ?? 50}%`} />}
+        <div class="article__intro">
+          <div class="article__kicker">
+            <a class="article__cat-badge" href={categoryUrl(post.data.category)} data-astro-reload>
+              {post.data.category}
+            </a>
+            <span class="eyebrow">文章</span>
+          </div>
+          <h1 class="article__title">{post.data.title}</h1>
+          <div class="article__meta">
+            <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+            {updated > formatDate(post.data.date) && <span>更新于 {updated}</span>}
+            <span class="dot"></span>
+            <span>{words} 字</span>
+            <span class="dot"></span>
+            <span>约 {minutes} 分钟读完</span>
+          </div>
+          {post.data.description && <p class="article__desc">{post.data.description}</p>}
+        </div>
+      </header>
+
+      {/* set:html：把渲染好的 HTML 原样放进这个 div（内容是我们自己渲染的，安全） */}
+      <div class="prose" set:html={html} />
+
+      <footer class="article__footer">
+        {
+          post.data.tags.length > 0 && (
+            <div class="article__tags">
+              {post.data.tags.map((tag) => (
+                <a class="tag" href={tagUrl(tag)}>
+                  {tag}
+                </a>
+              ))}
+            </div>
+          )
+        }
+        {
+          (newer || older) && (
+            <nav class="pager" aria-label="上下篇文章">
+              {newer && (
+                <a class="pager__item pager__item--prev" href={postUrl(newer)}>
+                  <span class="pager__label">较新</span>
+                  <span class="pager__title">{newer.data.title}</span>
+                </a>
+              )}
+              {older && (
+                <a class="pager__item pager__item--next" href={postUrl(older)}>
+                  <span class="pager__label">较早</span>
+                  <span class="pager__title">{older.data.title}</span>
+                </a>
+              )}
+            </nav>
+          )
+        }
+      </footer>
+    </article>
+
+    {headings.length > 1 && <Toc headings={headings} />}
+  </div>
+</Base>
+
+<style>
+  .article-actions { display: flex; align-items: center; gap: clamp(.65rem, 3vw, 1.25rem); position: relative; }
+  .article-actions .article__back { margin-right: auto; }
+  [data-share]:not([hidden]), [data-edit] {
+    display: inline-flex; align-items: center; gap: .38rem; padding-block: .4rem;
+    font: .84rem/1.6 var(--font-sans); color: var(--ink-2); text-decoration: none; cursor: pointer;
+  }
+  .article-actions :is([data-share], [data-edit]):hover { color: var(--accent-ink); }
+  [data-share-status] { position: absolute; top: 100%; right: 0; color: var(--ink-2); font-size: .78rem; }
+</style>
+
+<script>
+  import '../../scripts/markdown-code.js';
+  import { onPage } from '../../lib/page';
+  onPage('[data-article-actions]', (root, signal) => {
+    const button = root.querySelector<HTMLButtonElement>('[data-share]')!;
+    const status = root.querySelector<HTMLElement>('[data-share-status]')!;
+    button.hidden = false;
+    let timer: number;
+    signal.addEventListener('abort', () => clearTimeout(timer));
+    button.addEventListener('click', async () => {
+      const data = { title: document.title, url: location.origin + location.pathname };
+      clearTimeout(timer);
+      status.textContent = '';
+      if (navigator.share) {
+        try {
+          await navigator.share(data);
+          return;
+        } catch (error) {
+          if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(data.url);
+        status.textContent = '链接已复制';
+      } catch { status.textContent = '请手动复制地址栏链接'; }
+      if (!signal.aborted) timer = window.setTimeout(() => { status.textContent = ''; }, 2600);
+    });
+  });
+  onPage<HTMLImageElement>('.article__hero', hero => {
+    hero.onerror = () => hero.remove();
+    if (hero.complete && !hero.naturalWidth) hero.remove();
+  });
+</script>

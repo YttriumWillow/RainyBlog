@@ -1,0 +1,50 @@
+.recovery-panel {
+  border: var(--hair) solid var(--rule-soft);
+  border-left: 2px solid var(--accent);
+  font: .87rem/1.75 var(--font-sans);
+  background: var(--paper-2);
+  padding: .85rem 1rem;
+  margin: 0;
+}
+.recovery-panel[hidden] { display: none; }
+.recovery-panel p { margin: .3rem 0; }
+.recovery-panel ul { padding: 0; list-style: none; margin: .5rem 0; }
+.recovery-panel li { display: flex; align-items: baseline; gap: .55rem 1rem; flex-wrap: wrap; margin-block: .45rem; }
+.recovery-panel span { margin-right: auto; color: var(--ink-2); }
+.recovery-panel button { cursor: pointer; color: var(--accent-ink); text-decoration: underline; text-underline-offset: .24em; }
+.recovery-status { font-size: .85rem; margin: 0; color: var(--ink-2); }
+.recovery-panel li + li { border-top: var(--hair) solid var(--rule-soft); padding-top: .75rem; }
+.review { min-width: 0; width: 100%; font-size: .88rem; }
+.review summary { width: fit-content; color: var(--accent-ink); cursor: pointer; }
+.review-content {
+  padding: .75rem .9rem;
+  margin-block: .5rem;
+  background: var(--paper);
+  border: var(--hair) solid var(--rule-soft);
+  overflow-wrap: anywhere;
+}
+.review-content p { margin: 0 0 .45rem; }
+.review-direction { color: var(--ink-2); font-size: .82rem; }
+.review-field { display: grid; grid-template-columns: 5em minmax(0, 1fr); margin: .4rem 0; gap: 1px .45rem; }
+.review-field b { grid-row: span 2; font-weight: 500; }
+.review-field ins, .review-field del { text-decoration: none; padding-inline: .45rem; white-space: pre-wrap; }
+.review-field del, .review-removed { background: light-dark(#fbe3e3, #462528); }
+.review-field ins, .review-added { background: light-dark(#e0f4e5, #183b29); }
+.review-body {
+  margin: .7rem 0 0;
+  overflow: auto;
+  max-height: min(24rem, 50vh);
+  font: .82rem/1.75 var(--font-code);
+  border: var(--hair) solid var(--rule-soft);
+  white-space: pre-wrap;
+}
+.review-line { display: grid; grid-template-columns: 5em minmax(0, 1fr); }
+.review-line code { padding-inline: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.review-line span { width: 100%; text-align: right; color: var(--ink-2); user-select: none; }
+.review-gap { text-align: center; color: var(--ink-3); }
+@media (max-width: 32rem) {
+  .review-content { padding: .55rem; }
+  .review-field { grid-template-columns: minmax(0, 1fr); }
+  .review-field b { grid-row: auto; }
+  .review-line { grid-template-columns: 4em minmax(0, 1fr); }
+}

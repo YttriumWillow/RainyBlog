@@ -1,0 +1,36 @@
+---
+import { loadSiteConfig } from '../data/site';
+import { adminEnabled } from '../lib/auth/guard';
+
+const site = await loadSiteConfig();
+const showAdmin = adminEnabled();
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer">
+  <div class="wrap site-footer__inner">
+    <span class="site-footer__brand">
+      <span>© {year} {site.author || site.title}</span>
+    </span>
+    <span class="site-footer__spacer"></span>
+    {
+      site.links.github && (
+        <a href={site.links.github} rel="me noopener" target="_blank">
+          GitHub
+        </a>
+      )
+    }
+    <a href="/gallery/">精选画廊</a>
+    <a href="/categories/" data-astro-reload>分类</a>
+    <a href="/search/" data-astro-reload>全文搜索</a>
+    <a href="/rss.xml" data-astro-reload>RSS</a>
+    {
+      showAdmin && (
+        <>
+          <a href="/admin/" data-astro-reload>写作后台</a>
+          <a href="/shelf-admin/" data-astro-reload>书架管理</a>
+        </>
+      )
+    }
+  </div>
+</footer>

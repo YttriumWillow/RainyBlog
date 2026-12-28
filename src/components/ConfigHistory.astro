@@ -1,0 +1,31 @@
+---
+interface Props {
+  kind: 'shelf-display' | 'gallery';
+  revision: string;
+}
+const { kind, revision } = Astro.props;
+---
+<details class="config-history" data-config-history={kind} data-revision={revision}>
+  <summary>历史版本</summary>
+  <p>保存或恢复前会自动备份当前配置。选择版本可预览内容，时间按北京时间显示。</p>
+  <label>选择版本 <select data-version><option value="">请选择</option></select></label>
+  <div data-version-preview hidden>
+    <p data-version-summary></p>
+    <details><summary>查看配置内容</summary><pre data-version-json></pre></details>
+  </div>
+  <button type="button" data-version-restore disabled>恢复此版本</button>
+  <p data-version-status role="status" aria-live="polite"></p>
+</details>
+<script>
+  import '../lib/config-history-client';
+</script>
+<style>
+  .config-history { margin: .9rem 0; padding: .6rem 0; border-block-end: 1px solid var(--rule-soft); font-size: .87rem; color: var(--ink-2); overflow-wrap: anywhere; }
+  summary, button { cursor: pointer; color: var(--ink); }
+  summary:hover { color: var(--accent-ink); }
+  select, button { font: inherit; padding: .35rem .6rem; border: 1px solid var(--rule); max-width: 100%; color: var(--ink); background: var(--paper); }
+  button { margin: .5rem 0; }
+  button:disabled { opacity: .5; cursor: default; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto; font-family: var(--font-code); }
+  [data-version-status]:empty { display: none; }
+</style>

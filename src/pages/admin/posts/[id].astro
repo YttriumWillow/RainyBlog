@@ -1,0 +1,184 @@
+---
+import AdminNav from '../../../components/AdminNav.astro';
+import ClearSavedDraft from '../../../components/ClearSavedDraft.astro';
+import PostForm from '../../../components/PostForm.astro';
+import Base from '../../../layouts/Base.astro';
+import { afterSave, parsePostForm, readPostForm, toFormValues } from '../../../lib/admin/form';
+import { assertSameOrigin } from '../../../lib/auth/guard';
+import { createSnapshot, listSnapshots } from '../../../lib/content/history';
+import { getPost } from '../../../lib/content/posts';
+import { statusLabel } from '../../../lib/content/publication';
+import { changeLive, commitEdit, discardWorking, readEditor, restoreArticle, RevisionConflict } from '../../../lib/content/working';
+import { deletePost } from '../../../lib/content/write';
+import { decodeParam, writingCategories } from '../../../lib/posts';
+import { formatTime, snapshotReason } from '../../../lib/admin/timeline';
+import '../../../styles/admin.css';
+
+const id = decodeParam(Astro.params.id);
+const post = await getPost(id, { drafts: true });
+if (!post) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+let editor;
+try { editor = await readEditor(id); }
+catch {
+  return new Response('无法读取当前文章或其改稿。请在数据管理中备份后检查文件。', { status: 409 });
+}
+const source = editor.work ?? editor.live;
+let values = toFormValues(source.data, source.body);
+let errors: string[] = [];
+let conflict = editor.conflict;
+const editPath = '/admin/posts/' + encodeURIComponent(id) + '/';
+
+if (Astro.request.method === 'POST') {
+  const denied = assertSameOrigin(Astro.request);
+  if (denied) return denied;
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent') ?? '');
+  const revision = String(form.get('revision') ?? '');
+  try {
+    switch (intent) {
+      case 'delete':
+        await changeLive(id, revision);
+        await deletePost(id);
+        return Astro.redirect('/admin/?msg=' + encodeURIComponent('已移入回收站 · ' + post.data.title), 303);
+      case 'snapshot':
+        await createSnapshot(id, 'manual');
+        return Astro.redirect(editPath + '?msg=' + encodeURIComponent('已为正式文件创建快照'), 303);
+      case 'restore-snapshot': {
+        const result = await restoreArticle(id, String(form.get('snapshotId') ?? ''), revision);
+        return Astro.redirect(editPath + '?msg=' + encodeURIComponent(result.staged ? '已还原为独立改稿' : '已还原快照'), 303);
+      }
+      case 'discard':
+        await discardWorking(id, revision);
+        return Astro.redirect(editPath + '?msg=' + encodeURIComponent('已撤销改稿，原内容保留在历史版本中'), 303);
+      default: {
+        values = readPostForm(form);
+        conflict ||= revision !== editor.revision;
+        const parsed = parsePostForm(values, { book: editor.live.data.book });
+        if (!parsed.ok) errors = parsed.errors;
+        else {
+          if (conflict && form.get('rebase') !== 'yes') throw new RevisionConflict();
+          const saved = await commitEdit(id, revision, { data: parsed.data, body: values.body }, form.get('rebase') === 'yes');
+          const message = statusLabel(saved.data) + ' · ' + saved.data.title + (saved.staged ? ' · 原版继续可读' : '');
+          return Astro.redirect(afterSave(form, message), 303);
+        }
+      }
+    }
+  } catch (error) {
+    if (error instanceof RevisionConflict) conflict = true;
+    errors = [(error as Error).message];
+  }
+  Astro.response.status = conflict ? 409 : 400;
+}
+
+const msg = Astro.url.searchParams.get('msg') ?? '';
+const snapshots = await listSnapshots(id);
+const categories = await writingCategories();
+
+---
+
+<Base title={'编辑：' + post.data.title} noindex>
+  <div class="admin wrap">
+    <AdminNav />
+    <ClearSavedDraft />
+    <h1>编辑文章</h1>
+    {msg && <p class="admin-msg" role="status">{msg}</p>}
+    {(editor.work || conflict) && (
+      <section class:list={['admin-panel', conflict && 'admin-panel--warn']}>
+        <h2>{conflict ? '请先核对版本' : '正在编辑独立改稿'}</h2>
+        <p class="admin-note">{conflict
+          ? '服务器已有其他更改，旧预约有冲突时会暂停。当前输入仍在下方，可先复制或合并需要的段落。'
+          : '在发布或预约生效前，正式版和访问权限保持不变。'}</p>
+        {editor.work && <p><a data-work-compare href={'/admin/compare/?id=' + encodeURIComponent(id) + '&from=live&to=work'} target="_blank" rel="noopener">对比正式文件与已存改稿 ↗</a></p>}
+        <details open={conflict} class="admin-raw"><summary>查看服务器正式文件</summary><pre><code>{editor.text}</code></pre></details>
+        {conflict && editor.work && <details class="admin-raw"><summary>查看服务器改稿</summary><pre><code>{editor.work.text}</code></pre></details>}
+        {editor.work && <form method="post" action={editPath} data-confirm="撤销改稿及其预约？内容会进入历史，正式版不受影响。">
+          <input type="hidden" name="revision" value={editor.revision} />
+          <button name="intent" value="discard" type="submit" class="admin-danger">撤销改稿与预约</button>
+        </form>}
+      </section>
+    )}
+    <PostForm
+      revision={editor.revision}
+      state={(editor.work ? '改稿 · ' : '') + statusLabel(source.data)}
+      conflict={conflict}
+      conflictSource={conflict && Astro.request.method === 'POST' ? toFormValues(source.data, source.body) : undefined}
+      action={'/admin/posts/' + post.id + '/'}
+      values={values}
+      errors={errors}
+      categories={categories}
+      mode="edit"
+      postId={post.id}
+    />
+
+    <div class="admin-edit-footer">
+      <form
+        class="admin-actions"
+        method="post"
+        action={'/admin/posts/' + post.id + '/'}
+        data-confirm={'确定将「' + post.data.title + '」移入回收站？（可随时在后台恢复）'}
+      >
+        <input type="hidden" name="revision" value={editor.revision} />
+        <input type="hidden" name="intent" value="delete" />
+        <button type="submit" class="admin-danger">移入回收站</button>
+      </form>
+    </div>
+
+    <section class="admin-panel admin-history-inline">
+      <div class="admin-panel__head">
+        <h2>历史版本（保留最近 {snapshots.length} / 30 份）</h2>
+        <div class="admin-panel__head-actions">
+          <form method="post" action={'/admin/posts/' + post.id + '/'}>
+            <input type="hidden" name="intent" value="snapshot" />
+            <button type="submit">创建快照</button>
+          </form>
+          <a href={'/admin/?history=' + encodeURIComponent(post.id) + '#history-panel'}>在版本面板预览 →</a>
+        </div>
+      </div>
+      {
+        snapshots.length === 0 ? (
+          <p class="admin-note">暂无快照（保存修改或切换草稿前会自动创建）。</p>
+        ) : (
+          <ul class="admin-sublist">
+            {snapshots.slice(0, 8).map((snap) => (
+              <li>
+                <span class="admin-sublist__main">
+                  <code>{formatTime(snap.createdAt)}</code>
+                  <span class="admin-tag">{snapshotReason(snap.reason)}</span>
+                  <span class="admin-note">{snap.size} B</span>
+                </span>
+                <span class="admin-list__actions">
+                  <a href={'/admin/compare/?id=' + encodeURIComponent(id) + '&from=' + encodeURIComponent(snap.id)}>对比</a>
+                  <a href={'/admin/?history=' + encodeURIComponent(post.id) + '&preview=' + encodeURIComponent(snap.id) + '#history-panel'}>
+                    预览
+                  </a>
+                  <form
+                    method="post"
+                    action={'/admin/posts/' + post.id + '/'}
+                    data-confirm={'确定还原到快照 ' + formatTime(snap.createdAt) + '？（当前内容会先自动备份）'}
+                  >
+                    <input type="hidden" name="revision" value={editor.revision} />
+                    <input type="hidden" name="intent" value="restore-snapshot" />
+                    <input type="hidden" name="snapshotId" value={snap.id} />
+                    <button type="submit">还原</button>
+                  </form>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+  </div>
+</Base>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm]')) {
+    form.addEventListener('submit', (event) => {
+      if (!window.confirm(form.dataset.confirm ?? '确定？')) event.preventDefault();
+    });
+  }
+</script>

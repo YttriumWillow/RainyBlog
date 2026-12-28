@@ -1,0 +1,172 @@
+---
+import '../styles/explorer.css';
+import { toEntries } from '../lib/content/entries';
+import { countBy, filterPosts, readState } from '../lib/explorer-state';
+import { getPublishedPosts } from '../lib/posts';
+
+interface Props {
+  title: string;
+  description: string;
+  /** 小标题（纯文本） */
+  eyebrow?: string;
+  /** 小标题是「上一级 / 当前」时用 */
+  breadcrumb?: { href: string; label: string };
+  /** 路由带来的默认筛选；地址栏里的查询参数会盖掉它 */
+  initial?: { tag?: string; category?: string; year?: number };
+}
+
+const { title, description, eyebrow, breadcrumb, initial } = Astro.props;
+
+// 首屏就在服务器上筛好、渲染好：不加载 JS 也能看，也能被搜索引擎抓到
+const all = toEntries(await getPublishedPosts());
+const state = readState(Astro.url.searchParams, {
+  tag: initial?.tag,
+  cat: initial?.category,
+  year: initial?.year ? String(initial.year) : undefined,
+});
+const results = filterPosts(all, state);
+const filtered = Boolean(state.q || state.year || state.cat || state.tag);
+
+// chip 上的数字按"全部文章"统计，不随当前筛选变化 —— 否则点一下数字就乱跳
+const years = countBy(all, (post) => [String(post.year)]).sort((a, b) => b.value.localeCompare(a.value));
+const categories = countBy(all, (post) => [post.category]).sort(
+  (a, b) => b.count - a.count || a.value.localeCompare(b.value, 'zh-CN'),
+);
+const tags = countBy(all, (post) => post.tags).sort(
+  (a, b) => b.count - a.count || a.value.localeCompare(b.value, 'zh-CN'),
+);
+
+// 保留可分享、无脚本也能访问的筛选链接。
+const path = Astro.url.pathname;
+const queryFor = (patch: Record<string, string>) => {
+  const params = new URLSearchParams(Astro.url.searchParams);
+  for (const [key, value] of Object.entries(patch)) {
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
+  const query = params.toString();
+  return query ? path + '?' + query : path;
+};
+const tagHref = (value: string) => queryFor({ tag: value });
+const catHref = (value: string) =>
+  value ? '/categories/' + encodeURIComponent(value) + '/' : '/categories/';
+---
+
+<section class="explorer" data-explorer>
+  <div class="page-head">
+    {
+      breadcrumb ? (
+        <p class="eyebrow">
+          <a href={breadcrumb.href}>{breadcrumb.label}</a> / {title}
+        </p>
+      ) : (
+        <p class="eyebrow">{eyebrow}</p>
+      )
+    }
+    <h1>{title}</h1>
+    <p>{description}</p>
+  </div>
+
+  {/* 没有 JS 时靠这个表单把条件交回服务器；有 JS 时它只用来输入，不提交 */}
+  <form class="explorer__bar" method="get" action={path} data-explorer-form>
+    <input
+      class="explorer__q"
+      type="search"
+      name="q"
+      value={state.q}
+      placeholder="筛选标题、摘要、标签…"
+      aria-label="关键词"
+    />
+    {/* 把其他条件一起带上，不然提交一次表单就把别的条件丢了 */}
+    {state.year && <input type="hidden" name="year" value={state.year} />}
+    {state.cat && <input type="hidden" name="cat" value={state.cat} />}
+    {state.tag && <input type="hidden" name="tag" value={state.tag} />}
+    <select class="explorer__sort" name="sort" aria-label="排序">
+      <option value="new" selected={state.sort === 'new'}>最新的在前</option>
+      <option value="old" selected={state.sort === 'old'}>最旧的在前</option>
+      <option value="title" selected={state.sort === 'title'}>按标题</option>
+    </select>
+    <button type="submit" class="explorer__submit" data-explorer-submit>筛选</button>
+  </form>
+
+  <div class="explorer__group" role="group" aria-label="年份">
+    <span class="explorer__label">年份</span>
+    <a class="chip" href={queryFor({ year: '' })} data-chip="year" data-value="" data-active={!state.year || undefined}>全部</a>
+    {
+      years.map((item) => (
+        <a
+          class="chip"
+          href={queryFor({ year: item.value })}
+          data-chip="year"
+          data-value={item.value}
+          data-active={state.year === item.value || undefined}
+        >
+          {item.value}
+          <span>{item.count}</span>
+        </a>
+      ))
+    }
+  </div>
+
+  <div class="explorer__group" role="group" aria-label="分类">
+    <span class="explorer__label">分类</span>
+    <a class="chip" href={catHref('')} data-chip="cat" data-value="" data-active={!state.cat || undefined}>全部</a>
+    {
+      categories.map((item) => (
+        <a
+          class="chip"
+          href={catHref(item.value)}
+          data-chip="cat"
+          data-value={item.value}
+          data-active={state.cat === item.value || undefined}
+        >
+          {item.value}
+          <span>{item.count}</span>
+        </a>
+      ))
+    }
+  </div>
+
+  <div class="explorer__group" role="group" aria-label="标签">
+    <span class="explorer__label">标签</span>
+    <a class="chip" href={tagHref('')} data-chip="tag" data-value="" data-active={!state.tag || undefined}>全部</a>
+    {
+      tags.map((item) => (
+        <a
+          class="chip"
+          href={tagHref(item.value)}
+          data-chip="tag"
+          data-value={item.value}
+          data-active={state.tag === item.value || undefined}
+        >
+          {item.value}
+          <span>{item.count}</span>
+        </a>
+      ))
+    }
+  </div>
+
+  <p class="explorer__count" data-explorer-count aria-live="polite">
+    {filtered ? `筛选出 ${results.length} 篇（共 ${all.length} 篇）` : `共 ${all.length} 篇`}
+  </p>
+
+  <ul class="post-list" data-explorer-list>
+    {
+      results.map((post) => (
+        <li>
+          <a class="post-list__link" href={post.url}>
+            <time class="post-list__date" datetime={post.date}>{post.date}</time>
+            <span class="post-list__title">{post.title}</span>
+            <span class="post-list__meta">{post.category}</span>
+            {post.description && <p class="post-list__desc">{post.description}</p>}
+          </a>
+        </li>
+      ))
+    }
+    {results.length === 0 && <li class="explorer__empty">没有符合条件的文章。</li>}
+  </ul>
+</section>
+
+<script>
+  import '../lib/explorer';
+</script>

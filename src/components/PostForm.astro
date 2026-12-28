@@ -1,0 +1,170 @@
+---
+import 'katex/dist/katex.min.css';
+import '../styles/markdown.css';
+import HeroPicker from './HeroPicker.astro';
+import { readSession } from '../lib/auth/guard';
+import { digest } from '../lib/content/working';
+import type { PostFormValues } from '../lib/admin/form';
+
+interface Props {
+  action: string;
+  values: PostFormValues;
+  errors: string[];
+  categories: string[];
+  mode: 'new' | 'edit';
+  postId?: string;
+  revision?: string;
+  state?: string;
+  conflict?: boolean;
+  conflictSource?: PostFormValues;
+}
+
+const { action, values, errors, categories, mode, postId, revision = '', state, conflict } = Astro.props;
+const account = readSession(Astro.request)?.sub ?? '';
+const recoveryKey = digest(JSON.stringify([Astro.url.host, account, postId ?? null]));
+---
+
+{/* 没有 JS 也能用：这就是一个普通的表单，POST 到自己 */}
+<form class="admin-form" method="post" action={action} data-post-form data-revision={revision} data-recovery-key={recoveryKey}
+  data-conflict-source={Astro.props.conflictSource ? JSON.stringify(Astro.props.conflictSource) : undefined}>
+  <input type="hidden" name="revision" value={revision} />
+  {conflict && <label class="admin-check admin-error">
+    <input type="checkbox" name="rebase" value="yes" required />
+    已核对服务器上的改动，确认以本表单的合并结果继续保存
+  </label>}
+  {
+    errors.length > 0 && (
+      <p class="admin-error" role="alert">{errors.join(' ')}</p>
+    )
+  }
+
+  <div class="admin-statebar">
+    <span
+      class:list={['admin-badge', values.draft ? 'admin-badge--draft' : 'admin-badge--pub']}
+      data-draft-badge
+    >
+      {state ?? '新文章 · 尚未发布'}
+    </span>
+    <span class="admin-badge admin-badge--dirty" data-dirty-badge hidden>有未保存改动</span>
+  </div>
+
+  <label class="admin-field">
+    <span>标题</span>
+    <input type="text" name="title" value={values.title} required />
+  </label>
+
+  <div class="admin-row">
+    <label class="admin-field">
+      <span>日期</span>
+      <input type="date" name="date" value={values.date} required />
+    </label>
+
+    <label class="admin-field">
+      <span>分类</span>
+      {/* datalist：输入框下面给出已有分类的提示，但仍然可以随便写 */}
+      <input type="text" name="category" list="admin-categories" value={values.category} required />
+      <datalist id="admin-categories">
+        {categories.map((name) => <option value={name} />)}
+      </datalist>
+        <small>输入新分类名，发布后书架会自动为它分格。</small>
+    </label>
+  </div>
+
+  <label class="admin-field">
+    <span>标签</span>
+    <input type="text" name="tags" value={values.tags} placeholder="用逗号分隔" />
+  </label>
+
+  <label class="admin-field">
+    <span>摘要</span>
+    <textarea name="description" rows="2">{values.description}</textarea>
+  </label>
+
+  <HeroPicker hero={values.hero} focus={values.heroFocus} />
+
+  {
+    mode === 'new' ? (
+      <label class="admin-field">
+        <span>文件名</span>
+        <input type="text" name="fileName" value={values.fileName} pattern="[a-z0-9][a-z0-9_\-]*" />
+        <small>文章地址是 /posts/文件名/。留空就按「日期-标题」自动生成。</small>
+      </label>
+    ) : (
+      <p class="admin-note">文件名：{postId}（保存时自动保留自定义 frontmatter 并在覆盖前生成快照）</p>
+    )
+  }
+
+  <div class="admin-row">
+    <label class="admin-field">
+      <span>发布后可见范围</span>
+      <select name="visibility">
+        <option value="public" selected={values.visibility === 'public'}>公开</option>
+        <option value="unlisted" selected={values.visibility === 'unlisted'}>仅凭链接访问</option>
+        <option value="private" selected={values.visibility === 'private'}>私密 · 仅后台</option>
+      </select>
+    </label>
+    <label class="admin-field">
+      <span>定时发布或更新（北京时间）</span>
+      <input type="datetime-local" name="publishAt" value={values.publishAt} />
+    </label>
+  </div>
+  <small class="admin-note">定时留空时立即发布。若文章日期在未来，则当天零点发布。存为草稿会取消预约并保留已有公开版本。上传的图片仍可通过原始链接访问。</small>
+
+  <label class="admin-field">
+    <span>正文</span>
+    <textarea name="body" rows="22" data-body>{values.body}</textarea>
+  </label>
+
+  {/* 预览和传图是渐进增强：有 JS 才能用，没有也不影响保存 */}
+  <div class="admin-tools">
+    <button type="button" data-preview>预览</button>
+    <label class="admin-upload">
+      插入图片
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
+        data-upload
+        hidden
+      />
+    </label>
+    <span class="admin-status" data-form-status role="status" aria-live="polite"></span>
+  </div>
+  <div class="admin-preview prose" data-preview-box hidden></div>
+
+  <div class="admin-actions">
+    <button type="submit" name="publishMode" value="draft" class="admin-secondary" data-save-draft>
+      存为草稿
+    </button>
+    <button
+      type="submit"
+      name="publishMode"
+      value="publish"
+      class="admin-primary"
+      data-save-publish
+    >
+      {values.publishAt ? '预约发布' : mode === 'new' ? '发布文章' : '保存并发布'}
+    </button>
+    <a href="/admin/">取消</a>
+  </div>
+</form>
+
+<script>
+  import '../lib/admin/editor';
+  import { chinaToday } from '../lib/content/publication';
+  const editor = document.querySelector<HTMLFormElement>('[data-post-form]')!;
+  const publish = editor.querySelector<HTMLButtonElement>('[data-save-publish]')!;
+  const updateLabel = () => {
+    const when = editor.querySelector<HTMLInputElement>('[name="publishAt"]')!.value;
+    const date = editor.querySelector<HTMLInputElement>('[name="date"]')!.value;
+    const visibility = editor.querySelector<HTMLSelectElement>('[name="visibility"]')!.value;
+    publish.textContent = when || date > chinaToday() ? '预约发布' : visibility === 'private'
+      ? '保存为私密' : visibility === 'unlisted' ? '发布为仅链接可见' : editor.dataset.revision ? '保存并发布' : '发布文章';
+  };
+  editor.addEventListener('change', updateLabel);
+  editor.addEventListener('input', updateLabel);
+  updateLabel();
+</script>
+
+<script>
+  import '../scripts/markdown-code.js';
+</script>

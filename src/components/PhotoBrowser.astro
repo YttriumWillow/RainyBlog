@@ -1,0 +1,10 @@
+---
+import '../styles/media.css';
+---
+<div class="photo-tabs">
+  <button type="button" data-source="gallery" aria-pressed="true">画廊</button>
+  <button type="button" data-source="uploads" aria-pressed="false">已上传</button>
+  <select aria-label="选择画廊分类" data-photo-category hidden></select>
+  <a href="/admin/gallery/" target="_blank" rel="noopener">管理画廊 ↗</a>
+</div>
+<div class="media-grid" data-photo-tiles></div>

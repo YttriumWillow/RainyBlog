@@ -1,0 +1,188 @@
+---
+import AdminNav from '../../components/AdminNav.astro';
+import Base from '../../layouts/Base.astro';
+import { compareText, selectVersions, type Comparison } from '../../lib/admin/compare';
+import { checkFileName } from '../../lib/content/files';
+import { listSnapshots, readSnapshot, type SnapshotInfo } from '../../lib/content/history';
+import { applyScheduledEdits, readEditor } from '../../lib/content/working';
+import { statusLabel } from '../../lib/content/publication';
+import { formatTime, snapshotReason } from '../../lib/admin/timeline';
+import '../../styles/admin.css';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+const id = (Astro.url.searchParams.get('id') ?? '').trim();
+let snapshots: SnapshotInfo[] = [];
+let from = Astro.url.searchParams.get('from') ?? '';
+let to = Astro.url.searchParams.get('to') ?? '';
+let error = '';
+let workLabel = '';
+let conflict = false;
+let title = '';
+let comparison: Comparison | null = null;
+if (id) {
+  const invalid = checkFileName(id);
+  if (invalid) {
+    error = invalid;
+    Astro.response.status = 400;
+  } else {
+    try {
+      await applyScheduledEdits();
+      const state = await readEditor(id);
+      title = state.live.data.title;
+      conflict = state.conflict;
+      workLabel = state.work ? '独立改稿 · ' + statusLabel(state.work.data) : '';
+      snapshots = await listSnapshots(id);
+      const selected = selectVersions(snapshots.map(snapshot => snapshot.id), !!state.work, from, to);
+      from = selected.from;
+      to = selected.to;
+      if (!selected.valid) {
+        error = !state.work && [from,to].includes('work')
+          ? '这份改稿已发布或撤销，请重新选择版本。' : '所选快照不存在，请重新选择版本。';
+        Astro.response.status = 400;
+      } else {
+        const readVersion = async (version: string) => {
+          if (version === 'live') return state.text;
+          if (version === 'work' && state.work) return state.work.text;
+          return (await readSnapshot(id, version)).content;
+        };
+        const before = await readVersion(from);
+        const after = from === to ? before : await readVersion(to);
+        comparison = compareText(before, after);
+      }
+    } catch (cause) {
+      Astro.response.status = (cause as NodeJS.ErrnoException).code === 'ENOENT' ? 404 : 409;
+      error = (cause as NodeJS.ErrnoException).code === 'ENOENT'
+        ? '所选版本已不存在，请重新选择。'
+        : '无法读取版本，请稍后重试。';
+    }
+  }
+}
+const label = (snapshot: SnapshotInfo) => formatTime(snapshot.createdAt) + ' · ' + snapshotReason(snapshot.reason);
+---
+
+<Base title="文章版本对比" noindex>
+  <div class="admin wrap">
+    <AdminNav />
+    <h1>文章版本对比</h1>
+    <p class="admin-note">版本时间均为北京时间。左侧行号对应原版本，右侧行号对应目标版本。</p>
+    <form method="get" action="/admin/compare/" class="compare__form">
+      <label class="admin-field">
+        <span>文章文件名</span>
+        <input name="id" value={id} required placeholder="文章 ID" />
+      </label>
+      <button type="submit">选择文章</button>
+    </form>
+    {error && <p class="admin-msg" role="alert">{error}</p>}
+    {title && <p><a href={'/admin/posts/' + encodeURIComponent(id) + '/'}>继续编辑《{title}》 →</a></p>}
+    {conflict && <p class="admin-error">正式文件已在其他地方更新，自动发布已暂停。请在编辑器中合并改动。</p>}
+    {id && !checkFileName(id) && (
+      <>
+        <form method="get" action="/admin/compare/" class="compare__form">
+          <input type="hidden" name="id" value={id} />
+          <label class="admin-field">
+            <span>原版本</span>
+            <select name="from">
+              <option value="live" selected={from === 'live'}>正式文件</option>
+              {workLabel && <option value="work" selected={from === 'work'}>{workLabel}</option>}
+              {snapshots.map(snapshot => <option value={snapshot.id} selected={from === snapshot.id}>{label(snapshot)}</option>)}
+            </select>
+          </label>
+          <label class="admin-field">
+            <span>目标版本</span>
+            <select name="to">
+              <option value="live" selected={to === 'live'}>正式文件</option>
+              {workLabel && <option value="work" selected={to === 'work'}>{workLabel}</option>}
+              {snapshots.map(snapshot => <option value={snapshot.id} selected={to === snapshot.id}>{label(snapshot)}</option>)}
+            </select>
+          </label>
+          <button type="submit">对比</button>
+        </form>
+        {snapshots.length === 0 && !workLabel && <p class="admin-note">这篇文章还没有历史快照或独立改稿。</p>}
+      </>
+    )}
+    {!id && <p class="admin-note">输入文章 ID 后选择要对比的版本。</p>}
+    {comparison && (comparison.ok ? (
+      <>
+        <p class="compare__summary" role="status">
+          {comparison.added === 0 && comparison.removed === 0
+            ? '两个版本内容相同。'
+            : `新增 ${comparison.added} 行，删除 ${comparison.removed} 行。`}
+        </p>
+        {comparison.lines.length > 0 && (
+          <div class="compare__scroll" tabindex="0" role="region" aria-label="版本逐行对比">
+            <table class="compare__table">
+              <thead><tr><th scope="col">原行</th><th scope="col">新行</th><th scope="col">变更</th><th scope="col">内容</th></tr></thead>
+              <tbody>
+                {comparison.lines.map(line => (
+                  <tr class={'compare__' + line.kind}>
+                    <td>{line.oldNumber ?? ''}</td>
+                    <td>{line.newNumber ?? ''}</td>
+                    <td aria-label={line.kind === 'added' ? '新增' : line.kind === 'removed' ? '删除' : '未变'}>
+                      {line.kind === 'added' ? '+' : line.kind === 'removed' ? '−' : '·'}
+                    </td>
+                    <td><code>{line.text}</code></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
+    ) : <p role="alert">{comparison.reason}</p>)}
+    <p><a href="/admin/">返回文章管理</a></p>
+  </div>
+</Base>
+
+<style>
+  .compare__form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.75rem;
+    margin: 1rem 0;
+  }
+  .compare__form .admin-field {
+    flex: 1 1 13rem;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compare__form button {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--rule);
+    color: var(--ink);
+    background: var(--card);
+    border-radius: 3px;
+  }
+  .compare__summary { color: var(--ink-2); }
+  .compare__scroll {
+    overflow-x: auto;
+    border: 1px solid var(--rule-soft);
+    margin: 1rem 0;
+  }
+  .compare__table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .compare__table th, .compare__table td {
+    padding: 0.25rem 0.55rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  .compare__table th, .compare__table td:not(:last-child) {
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .compare__table code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    background: transparent;
+  }
+  .compare__added { background: light-dark(#e0f4e5, #183b29); }
+  .compare__removed { background: light-dark(#fbe3e3, #462528); }
+  @media (max-width: 40rem) {
+    .compare__table th, .compare__table td { padding: 0.2rem 0.3rem; }
+  }
+</style>

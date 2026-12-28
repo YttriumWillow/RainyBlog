@@ -1,0 +1,150 @@
+---
+import '../styles/archive-wall.css';
+import '../styles/flat-shelf.css';
+import { arrangeLibrary, fittingStyle, flatSpine, flatStyle, makeScene } from '../lib/archive-wall/library';
+import { loadLibrary } from '../lib/archive-wall/source';
+import { printArea } from '../lib/archive-wall/display';
+import { BOARD_THICKNESS, TIER_HEIGHT, type SceneryCell } from '../lib/archive-wall/path';
+import { previewSrc } from '../lib/images';
+import { plain } from '../lib/content/search';
+import { categoryUrl, postUrl, readingMinutes, tagUrl, type Post } from '../lib/posts';
+import Icon from './Icon.astro';
+import ShelfDecor from './ShelfDecor.astro';
+import FlatScenery from './FlatScenery.astro';
+import CoverPrint from './CoverPrint.astro';
+
+interface Props { posts: Post[] }
+
+const { posts } = Astro.props;
+const { source, config } = await loadLibrary(posts);
+const { bays } = arrangeLibrary(source, config);
+const model = makeScene(bays);
+const byId = new Map(posts.map(post => [post.id, post]));
+const pad = (n: number) => String(n).padStart(2, '0');
+const firstBay = bays[0];
+const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
+---
+
+<CoverPrint />
+<section class="archive-wall" data-archive-wall aria-label="书架"
+  style={`--steps:${bays.length > 1 ? bays.length - 1 + .28 : 0}`}>
+  {firstBay ? (
+    <div class="shelf-stage">
+      <div class="shelf-heading">
+        <p class="shelf-number"><span data-bay-index>01</span><i></i>{pad(bays.length)}</p>
+        <h1><span class="shelf-category">{firstBay.category}</span><small class="shelf-count">{firstBay.count} 篇</small></h1>
+        <span class="shelf-status" role="status"></span>
+      </div>
+
+      <form class="shelf-search" action="/search/" method="get" data-astro-reload role="search" aria-label="在书架上查找">
+        <label>
+          <Icon name="search" />
+          <input type="search" name="q" placeholder="在书架上查找" aria-label="搜索标题、分类、标签" autocomplete="off" aria-controls="shelf-results" />
+          <kbd>/</kbd>
+        </label>
+        <div class="shelf-results" id="shelf-results" hidden></div>
+      </form>
+
+      <div class="shelf-viewport">
+        <canvas class="shelf-scene" aria-hidden="true"></canvas>
+        <img class="shelf-jacket" hidden alt="" referrerpolicy="no-referrer" draggable="false" />
+        <div class="shelf-list" style={`--tier:${TIER_HEIGHT};--board:${BOARD_THICKNESS}`}>
+          {model.scenery.map(cell => (
+            <div class="flat-cell shelf-spacer" style={cellStyle(cell)} aria-hidden="true">
+              <div class="flat-shelf"><FlatScenery cell={cell} /></div>
+            </div>
+          ))}
+          {bays.map(({ category, count, volumes, layout, part, parts }, i) => (
+            <section class="flat-cell shelf-bay" style={cellStyle(model.bays[i])} data-category={category} data-count={count} data-part={part+1} data-parts={parts}>
+              <h2>{pad(i+1)}　{category} {parts > 1 && <small>{part + 1} / {parts}</small>}</h2>
+              <div class="flat-shelf" style={flatStyle(layout)}>
+                {layout.decors.map(item => (
+                  <div class="flat-decor" style={fittingStyle(item, layout)}><ShelfDecor kind={item.kind} /></div>
+                ))}
+                {layout.bookends.map(item => (
+                  <span class="flat-end" style={fittingStyle(item, layout)} aria-hidden="true"><i></i></span>
+                ))}
+                {volumes.map(({ entry, visual }, j) => {
+                  const post = byId.get(entry.id)!;
+                  const { data: { title, tags, description } } = post;
+                  const summary = description || plain(post.body);
+                  const { style, columns } = flatSpine(layout.books[j], layout, title, visual.band);
+                  const print = printArea(layout.books[j].height);
+                  const focus = visual.cover?.fit === 'contain' ? 50 : visual.cover?.focus ?? 50;
+                  return (
+                    <a class="shelf-book flat-book" href={postUrl(post)} data-book={post.id}
+                      data-tone={visual.tone} data-tilt={visual.tilt} data-band={visual.band || undefined} style={style}
+                      aria-label={title} title={title} data-keywords={[category, ...tags, post.id].join(' ')}>
+                      {columns.map(line => <span>{line}</span>)}
+                      <template>
+                        <div class="volume-copy">
+                          {post.data.hero && <img class="volume-hero" src={previewSrc(post.data.hero)} alt=""
+                            style={`object-position:50% ${post.data.heroFocus ?? 50}%`} referrerpolicy="no-referrer" />}
+                          {visual.cover && <img class="volume-cover" data-src={previewSrc(visual.cover.src)}
+                            data-cover-style={visual.cover.style}
+                            style={`aspect-ratio:${print.width}/${print.height};object-fit:${visual.cover.fit ?? 'cover'};object-position:${focus}% ${focus}%`}
+                            alt={title + '的封面'} referrerpolicy="no-referrer" hidden />}
+                          <div class="volume-meta">
+                            <a href={categoryUrl(category)} data-astro-reload>{category}</a>
+                            <time datetime={entry.date}>{entry.date}</time>
+                            <span>约 {readingMinutes(entry.words)} 分钟</span>
+                          </div>
+                          <h2>{title}</h2>
+                          <p>{summary.length > 140 ? [...summary].slice(0, 140).join('') + '…' : summary}</p>
+                          {tags.length > 0 && <div class="volume-tags">
+                            {tags.map(tag => <a href={tagUrl(tag)}>{'#'}{tag}</a>)}
+                          </div>}
+                        </div>
+                        <a class="volume-read" href={postUrl(post)}>阅读全文 <Icon name="arrow-right" /></a>
+                      </template>
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+      <p class="shelf-hover" hidden aria-hidden="true"></p>
+      <svg class="shelf-leader" aria-hidden="true"><path /><circle r="3" /></svg>
+      <aside class="volume-hud" aria-label="文章详情" aria-live="polite" hidden>
+        <div class="volume-tools">
+          <span class="volume-index"><b></b> / {pad(posts.length)}</span>
+          <button type="button" data-copy>复制定位链接</button>
+          <button type="button" data-close aria-label="放回书架" title="放回书架 (Esc)">×</button>
+        </div>
+        <div class="volume-info"></div>
+      </aside>
+
+      <div class="shelf-controls">
+        <button class="shelf-view" type="button" data-view-toggle role="switch" aria-label="立体书架" aria-checked="false" title="切换为立体">
+          <span class="view-track" aria-hidden="true"><i></i></span>
+          <span data-view-name>正视</span>
+        </button>
+        <nav class="shelf-progress" aria-label="书架导航">
+          <button type="button" data-prev aria-label="上一格"><Icon name="arrow-left" /></button>
+          <div class="shelf-categories">
+            {bays.filter(bay => !bay.part).map(({ category, index, count }) => (
+              <button type="button" data-category-index={index} title={category} aria-label={`${category}，${count} 篇`}>
+                <span>{category}</span><sup>{count}</sup>
+              </button>
+            ))}
+          </div>
+          <button type="button" data-next aria-label="下一格"><Icon name="arrow-right" /></button>
+        </nav>
+        <a class="shelf-skip" href="#below-shelf" aria-label="跳过书架，查看最近更新">最近更新 <Icon name="chevron-down" /></a>
+      </div>
+      <div class="shelf-ticks" role="group" aria-label="逐格定位">
+        {bays.map(({ category, part }, i) => (
+          <button type="button" aria-label={`第 ${i + 1} 格 · ${category}`} title={`${category} · 第 ${part + 1} 格`} />
+        ))}
+      </div>
+      <script type="application/json" data-shelf-model is:inline set:html={JSON.stringify(model).replace(/</g, '\\u003c')} />
+    </div>
+  ) : (
+    <div class="empty"><Icon name="shelf" /><h1>书架暂时是空的</h1><p>第一篇文章发布后会自动上架。</p></div>
+  )}
+</section>
+<script>
+  import '../lib/archive-wall/client';
+</script>

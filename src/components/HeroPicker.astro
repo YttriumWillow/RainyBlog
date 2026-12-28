@@ -1,0 +1,73 @@
+---
+import { IMAGE_ACCEPT } from '../lib/images';
+import PhotoBrowser from './PhotoBrowser.astro';
+
+interface Props { hero: string; focus: string }
+const { hero, focus } = Astro.props;
+---
+<section class="hero-picker" data-hero-picker aria-label="文章头图">
+  <div class="hero-line">
+    <label for="post-hero">文章头图 <small>可选</small></label>
+    <div class="hero-tools" data-hero-tools hidden>
+      <button type="button" data-hero-open aria-haspopup="dialog">从画廊选择</button>
+      <button type="button" data-hero-upload>上传头图</button>
+      <input type="file" data-hero-file accept={IMAGE_ACCEPT} hidden />
+      <button type="button" data-hero-clear hidden>移除</button>
+    </div>
+  </div>
+  <div class="admin-field">
+    <input id="post-hero" type="text" name="hero" value={hero} inputmode="url" autocomplete="off"
+      placeholder="/uploads/… 或 https://…" maxlength="2048" spellcheck="false" />
+    <small>用于书架简介和阅读页标题背景，建议使用横图。书籍封面在书架编排中单独设置。</small>
+  </div>
+  <div class="hero-preview" data-hero-preview hidden>
+    <img alt="" referrerpolicy="no-referrer" />
+    <span data-hero-title></span>
+  </div>
+  <label class="hero-focus" data-hero-position hidden>
+    上下取景
+    <input type="range" min="0" max="100" value={focus} name="heroFocus" />
+  </label>
+  <p role="status" data-hero-status></p>
+  <dialog class="media-dialog hero-library" aria-label="选择文章头图" data-hero-library>
+    <header>
+      <h2>选择文章头图</h2>
+      <button type="button" aria-label="关闭" data-hero-close>×</button>
+    </header>
+    <PhotoBrowser />
+  </dialog>
+</section>
+<script>
+  import '../lib/admin/hero';
+</script>
+<style>
+  .hero-picker { font-size: .86rem; min-width: 0; }
+  .hero-picker [hidden] { display: none !important; }
+  .hero-line, .hero-tools, .hero-focus { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+  .hero-line { justify-content: space-between; color: var(--ink-2); margin-bottom: .42rem; }
+  .hero-line small { color: var(--ink-3); margin-left: .4rem; }
+  .hero-tools button { padding-block: .24rem; font: inherit; }
+  .hero-tools button:hover, .hero-tools [data-hero-open] { color: var(--accent-ink); }
+  .hero-tools button:disabled { opacity: .6; }
+  .hero-picker .admin-field input { font-size: 1rem; }
+  .hero-picker :global(.photo-tabs) { padding: .65rem 1.35rem 0; }
+  .hero-library :global(.media-grid) { min-height: min(12rem, 55svh); max-height: 60svh; }
+  .hero-library :global(.media-grid:not(:has(button))) { display: block; }
+  .hero-preview { position: relative; margin-top: .7rem; height: clamp(9rem, 24vw, 14rem); overflow: hidden; }
+  .hero-preview :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .hero-preview span {
+    position: absolute;
+    inset: auto 1rem 1rem;
+    background: color-mix(in srgb, var(--paper) 76%, transparent);
+    backdrop-filter: blur(12px);
+    padding: .8rem 1rem;
+    font: 600 1.22rem/1.5 var(--font-serif);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .hero-focus { margin-top: .75rem; color: var(--ink-2); }
+  .hero-focus input { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .hero-picker p { margin: .3rem 0 0; color: var(--accent-ink); }
+  .hero-picker p:empty { display: none; }
+</style>

@@ -1,0 +1,177 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { featuredImages, museumSource } from '../lib/gallery';
+import { galleryLayout } from '../lib/gallery-layout';
+import { previewSrc } from '../lib/images';
+import '../styles/gallery.css';
+
+const all = await featuredImages();
+const { counts, active, images, groups } = galleryLayout(all, Astro.url.searchParams.get('category'));
+const pad = (n: number) => String(n).padStart(2, '0');
+---
+
+<Base title={active ? active + ' · 精选画廊' : '精选画廊'} description="浏览精选图片与图注。">
+  <div class="wrap gallery">
+    <header class="page-head">
+      <h1>精选画廊</h1>
+      {images.length > 0 && <span>共 {images.length} 幅</span>}
+    </header>
+    {images.length ? (
+      <>
+        <nav class="gallery-filter" aria-label="画廊分类">
+          <a href="/gallery/" aria-current={!active ? 'page' : undefined}>全部 <sup>{all.length}</sup></a>
+          {[...counts].map(([name, count]) => (
+            <a href={'/gallery/?category=' + encodeURIComponent(name)} aria-current={active === name ? 'page' : undefined}>
+              {name} <sup>{count}</sup>
+            </a>
+          ))}
+        </nav>
+        <div class="gallery-prints">
+          {groups.map(({ start, group, shape }) => (
+            <div class:list={['gallery-mosaic', shape]} data-size={group.length}>
+              {group.map(({ src, title, caption }, i) => (
+                <a class="gallery-print" id={'photo-' + src.split('/').pop()} href={src} data-astro-reload
+                  data-title={title} data-caption={caption} data-credit={museumSource(src)}
+                  aria-label={'放大查看 ' + (title || '作品 ' + pad(start + i + 1))}>
+                  <figure>
+                    <div class="print-frame">
+                      <img src={previewSrc(src)} alt={title || caption || '作品 ' + pad(start + i + 1)}
+                        loading={start + i < 3 ? 'eager' : 'lazy'} decoding="async" />
+                    </div>
+                    <figcaption><span>{pad(start + i + 1)}</span>{title || '无题'}</figcaption>
+                  </figure>
+                </a>
+              ))}
+            </div>
+          ))}
+        </div>
+      </>
+    ) : (
+      <div class="gallery-empty">
+        <svg viewBox="0 0 176 128" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true">
+          <path d="M25 109h128M33 106V18h111v88ZM41 98V26h95v72Z"/>
+          <path d="m41 76 25-14 12 4 26-22 13 11 8-4 11 8M41 90l36-15 17 2 19-11 23 7M41 94l51-8 24 4 20-4"/>
+          <circle cx="62" cy="44" r="6.5" stroke="none" fill="var(--accent)"/>
+        </svg>
+        <p>画廊暂时还没有作品。</p><a href="/">回到书架 →</a>
+      </div>
+    )}
+    {images.length > 0 && <dialog class="photo-viewer" aria-label="大图浏览">
+      <div class="photo-stage">
+        <img alt="" data-photo draggable="false" />
+        <span data-photo-error role="status" hidden>图片暂时无法加载</span>
+      </div>
+      <button type="button" class="photo-close" data-photo-close aria-label="关闭大图" autofocus>×</button>
+      <div class="photo-toolbar">
+        <div class="photo-info" aria-live="polite" aria-atomic="true">
+          <h2></h2><p></p>
+          <a data-credit-link hidden target="_blank" rel="noopener">克利夫兰艺术博物馆 · CC0 ↗</a>
+        </div>
+        <div class="photo-actions">
+          <a target="_blank" rel="noopener">查看原图 ↗</a>
+          {images.length > 1 && <>
+            <button type="button" data-photo-prev aria-label="上一幅"><Icon name="arrow-left" /></button>
+            <span data-photo-index></span>
+            <button type="button" data-photo-next aria-label="下一幅"><Icon name="arrow-right" /></button>
+          </>}
+        </div>
+      </div>
+    </dialog>}
+  </div>
+</Base>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+  import { onPage } from '../lib/page';
+  onPage<HTMLDialogElement>('.photo-viewer', (viewer, signal) => {
+    const galleryUrl = location.pathname + location.search;
+    const prints = [...document.querySelectorAll<HTMLAnchorElement>('.gallery-print')];
+    const img = viewer.querySelector<HTMLImageElement>('[data-photo]')!;
+    const position = viewer.querySelector<HTMLElement>('[data-photo-index]');
+    const closeButton = viewer.querySelector<HTMLButtonElement>('[data-photo-close]')!;
+    const error = viewer.querySelector<HTMLElement>('[data-photo-error]')!;
+    const original = viewer.querySelector<HTMLAnchorElement>('.photo-actions a')!;
+    const credit = viewer.querySelector<HTMLAnchorElement>('[data-credit-link]')!;
+    const name = viewer.querySelector('h2')!;
+    const caption = viewer.querySelector('p')!;
+    let index = 0;
+    function show(i: number, push = false) {
+      index = (i + prints.length) % prints.length;
+      const print = prints[index];
+      error.hidden = true;
+      img.hidden = false;
+      name.textContent = print.dataset.title || '无题';
+      caption.textContent = print.dataset.caption || '';
+      caption.scrollTop = 0;
+      original.href = print.href;
+      credit.hidden = !print.dataset.credit;
+      if (print.dataset.credit) credit.href = print.dataset.credit;
+      else credit.removeAttribute('href');
+      img.alt = caption.textContent || name.textContent;
+      img.src = print.href;
+      if (position) position.textContent = `${index+1} / ${prints.length}`;
+      if (!viewer.open) viewer.showModal();
+      if (push) {
+        // 路由写入片段时浏览器会尝试聚焦后面的缩略图。让方向键继续交给大图。
+        void navigate('#' + print.id, { state: { photo: true } }).then(() => {
+          if (viewer.open && !viewer.contains(document.activeElement)) closeButton.focus({ preventScroll: true });
+        });
+      } else if (location.hash !== '#' + print.id) history.replaceState(history.state, '', '#' + print.id);
+    }
+    img.onerror = () => { img.hidden = true; error.hidden = false; };
+    prints.forEach((link, i) => link.onclick = (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      show(i, true);
+    });
+    closeButton.addEventListener('click', () => viewer.close());
+    viewer.querySelector('[data-photo-prev]')?.addEventListener('click', () => show(index - 1));
+    viewer.querySelector('[data-photo-next]')?.addEventListener('click', () => show(index + 1));
+    viewer.onclick = event => {
+      if (event.target === viewer || event.target === img.parentElement) viewer.close();
+    };
+    viewer.onclose = () => {
+      if (signal.aborted || location.pathname + location.search !== galleryUrl) return;
+      if (history.state?.photo) history.back();
+      else if (location.hash.startsWith('#photo-')) {
+        history.replaceState(history.state, '', location.pathname + location.search);
+      }
+      prints[index].focus({ preventScroll: true });
+      prints[index].scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    };
+    viewer.onkeydown = event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      show(index + (event.key === 'ArrowRight' ? 1 : -1));
+    };
+    const stage = viewer.querySelector<HTMLElement>('.photo-stage')!;
+    let start: Touch | undefined;
+    stage.ontouchstart = e => { start = e.touches.length === 1 ? e.touches[0] : undefined; };
+    function swipeDistance(touch: Touch) {
+      if (!start || (window.visualViewport?.scale ?? 1) > 1) return 0;
+      const dx = touch.clientX - start.clientX;
+      return Math.abs(dx) > Math.abs(touch.clientY - start.clientY) * 2 ? dx : 0;
+    }
+    // 仅接管横向换图，避免浏览器的惯性滚动吃掉下一次轻触。保留双指缩放。
+    stage.addEventListener('touchmove', event => {
+      if (event.touches.length !== 1) start = undefined;
+      else if (event.cancelable && swipeDistance(event.touches[0])) event.preventDefault();
+    }, { passive: false });
+    stage.ontouchcancel = () => { start = undefined; };
+    stage.ontouchend = e => {
+      const dx = e.changedTouches.length ? swipeDistance(e.changedTouches[0]) : 0;
+      if (Math.abs(dx) > 55) show(index + (dx < 0 ? 1 : -1));
+      start = undefined;
+    };
+    function restorePhoto() {
+      if (location.pathname + location.search !== galleryUrl) return;
+      const current = prints.findIndex(print => '#' + print.id === location.hash);
+      if (current >= 0) show(current);
+      else if (viewer.open) viewer.close();
+    }
+    window.addEventListener('popstate', restorePhoto, { signal });
+    signal.addEventListener('abort', () => { if (viewer.open) viewer.close(); });
+    restorePhoto();
+  });
+</script>

@@ -1,0 +1,113 @@
+---
+import { DECOR_META, type DecorKind } from '../lib/archive-wall/display';
+interface Props { kind: DecorKind; x?: number }
+const { kind, x } = Astro.props;
+const { width, height, label } = DECOR_META[kind];
+---
+<span class="shelf-decor" aria-hidden="true" title={label}
+  style={{left: x === undefined ? undefined : x+'px', '--dw': width+'px', '--dh': height+'px'}}>
+  <svg viewBox={`0 0 ${width} ${height}`} stroke-linejoin="round" stroke-linecap="round">
+    {kind === 'lamp' && <>
+      <path class="side" d="M16 158v7a35 6 0 0 0 70 0v-7Z"/>
+      <ellipse cx="51" cy="158" rx="35" ry="7"/>
+      <path class="side" d="M42 156L80 85 42 21 49 16 92 84 53 157Q49 160 42 156Z"/>
+      <path d="M41 156L79 85 39 22 44 18 86 85 48 157Z"/>
+      <circle cx="83" cy="85" r="10"/><circle class="deep" cx="83" cy="85" r="4"/>
+      <path class="side" d="M34 20L42 3Q46 -2 59 10L51 27Z"/>
+      <g transform="rotate(23 34 42)">
+        <path d="M1 55L16 22Q34 8 52 22L67 55Z"/>
+        <path class="side" d="M42 18Q48 18 52 22L67 55H49Z"/>
+        <ellipse class="deep" cx="34" cy="55" rx="33" ry="10"/>
+        <ellipse cx="34" cy="55" rx="11" ry="6"/>
+        <path class="line" d="M16 22Q33 31 52 22"/>
+      </g>
+    </>}
+    {kind === 'plant' && <>
+      <path class="line" d="M50 106Q39 59 13 32M48 109Q48 50 76 18M45 103Q55 74 85 57M45 103L39 16"/>
+      {['M44 58Q14 37 37 1Q59 16 44 58Z','M55 64Q48 25 90 9Q89 49 55 64Z',
+        'M40 76Q5 72 2 27Q39 40 40 76Z','M53 91Q57 53 95 50Q85 84 53 91Z',
+        'M45 99Q18 105 4 74Q34 68 45 99Z','M49 88Q29 61 58 35Q71 65 49 88Z'].map((d,i) =>
+        <path class={i%2 ? 'side' : ''} d={d}/>)}
+      <path class="line" d="M43 53L37 6M57 61L86 14M40 76L6 34M54 89L90 54M44 98L9 77M49 88L57 42"/>
+      <path d="M13 99L83 99 75 144 61 151H34L21 144Z"/>
+      <path class="side" d="M13 99L30 107 34 151 21 144ZM64 107L83 99 75 144 61 151Z"/>
+      <path class="line" d="M30 107L61 151M64 107L34 151M13 99L21 144 30 107M64 107L75 144"/>
+      <path d="M13 99L29 91H66L83 99 64 107H30Z"/>
+      <path class="deep" d="M20 99L32 95H64L76 99 62 104H32Z"/>
+      <path class="line" d="M46 101L42 81M51 101L57 87"/>
+    </>}
+    {kind === 'speaker' && <>
+      <path d="M1 14L22 1H89L68 14Z"/>
+      <path class="side" d="M68 14L89 1V135L68 149Z"/>
+      <path class="line" d="M73 16L85 9V132L73 140Z"/>
+      <rect class="side" x="1" y="14" width="67" height="135" rx="3"/>
+      <rect x="5" y="18" width="59" height="126" rx="2"/>
+      {[44,102].map((cy,i) => <g>
+        {(i ? [28,25,21,17,9] : [18,14,10,7]).map((r,j) =>
+          <circle class={['side','deep','','side','deep'][j]} cx="34.5" cy={cy} r={r}/>)}
+        <path class="glint" d={i ? 'M29 101Q30 96 36 96' : 'M30 44Q31 40 35 40'}/>
+      </g>)}
+      <path class="deep" d="M19 135H50V139H19Z"/>
+    </>}
+    {kind === 'headphones' && <>
+      <path class="side" d="M10 146V151A37 6 0 0 0 84 151V146Z"/>
+      <ellipse cx="47" cy="146" rx="37" ry="7"/>
+      <path d="M42 145V19H52V145Q47 148 42 145Z"/>
+      <path class="side" d="M48 146V19H52V145Z"/>
+      <rect x="26" y="12" width="42" height="13" rx="5"/>
+      <path class="side" d="M4 81V51C4 -15 90 -15 90 51V81H78V49C78 3 16 3 16 49V81Z"/>
+      <path d="M3 75V54C3 -12 86 -12 86 54V75H80V53C80 -4 9 -4 9 53V75Z"/>
+      {[0,1].map(i => <g transform={i ? 'translate(94 0) scale(-1 1)' : undefined}>
+        <g transform="rotate(-12 18 94)">
+          <rect class="deep" x="13" y="68" width="21" height="54" rx="10"/>
+          <rect class="side" x="5" y="71" width="20" height="48" rx="9"/>
+          <ellipse cx="10" cy="95" rx="8" ry="20"/>
+          <ellipse class="side" cx="9" cy="95" rx="4" ry="13"/>
+          <path d="M9 61H15V88L11 94 8 88Z"/>
+        </g>
+      </g>)}
+    </>}
+    {kind === 'camera' && <>
+      <path class="side" d="M2 29L22 15H103V73L84 87H2Z"/>
+      <path d="M2 29L22 15H103L84 29Z"/>
+      <rect x="2" y="29" width="82" height="58" rx="3"/>
+      <path class="side" d="M2 42H84V79H2ZM84 42L103 28V65L84 79Z"/>
+      <path d="M25 30L33 12H58L67 30Z"/>
+      <path class="side" d="M33 12L48 2H70L58 12ZM58 12L70 2 79 19 67 30Z"/>
+      <path class="deep" d="M37 17H54V25H37Z"/>
+      <path class="side" d="M11 21V14H29V21Q21 26 11 21Z"/>
+      <ellipse cx="20" cy="14" rx="9" ry="3"/>
+      <path class="line" d="M15 17V22M19 17V23M23 17V23M27 16V22"/>
+      <rect class="deep" x="70" y="35" width="15" height="47" rx="5"/>
+      {[0,4,10,13,17].map((n,i) => <ellipse class={i%2 ? 'deep':'side'} cx={51-n} cy={60+n*.7} rx="24" ry="27"/>)}
+      {[20,16,11,6].map((r,i) => <ellipse class={i%2 ? 'side':'deep'} cx="34" cy="72" rx={r} ry={r*1.12}/>)}
+      <path class="glint" d="M24 70Q25 62 34 61"/>
+    </>}
+    {kind === 'mug' && <>
+      <path class="side" fill-rule="evenodd" d="M52 25C94 8 88 70 52 69ZM55 34C80 21 76 58 55 60Z"/>
+      <path class="line" d="M55 27C87 13 84 64 55 66"/>
+      <path d="M1 12L5 77C6 90 54 90 55 77L59 12Z"/>
+      <path class="side" d="M43 20L41 85Q54 83 55 77L59 12Z"/>
+      <ellipse cx="30" cy="12" rx="29" ry="11"/>
+      <ellipse class="side" cx="30" cy="12" rx="25" ry="8"/>
+      <path class="deep" d="M7 15C13 7 47 7 53 15C45 22 15 22 7 15Z"/>
+      <path class="line" d="M8 73Q11 81 34 81M13 29L15 62"/>
+    </>}
+  </svg>
+</span>
+
+<style>
+  .shelf-decor { display:block; position:absolute; bottom:0; width:var(--dw); height:var(--dh); pointer-events:none }
+  .shelf-decor::before {
+    content:''; position:absolute; inset:89% -6% -3%;
+    background:radial-gradient(ellipse, var(--shade-ink), transparent 70%); opacity:.48;
+  }
+  .shelf-decor svg { position:relative; width:100%; height:100%; fill:var(--face-base); stroke:var(--wire); stroke-width:1.35 }
+  .side { fill:var(--face-side) }
+  .deep { fill:color-mix(in srgb,var(--wire) 65%,var(--paper)) }
+  .line,.glint { fill:none; stroke-width:1 }
+  .glint { stroke:var(--paper) }
+  :global(.flat-decor) .shelf-decor { width:100%; height:100% }
+  :global(.sa-choices) .shelf-decor { position:relative; width:calc(var(--dw)*.27); height:calc(var(--dh)*.27); margin:auto }
+  :global(.sa-choices) svg { stroke-width:2.3 }
+</style>

@@ -1,0 +1,44 @@
+---
+import { DECOR_META } from '../lib/archive-wall/display';
+import { BOARD_THICKNESS, type SceneryCell } from '../lib/archive-wall/path';
+import { scenerySketch, sketchParts, SKETCH_SCALE } from '../lib/archive-wall/scenery';
+import ShelfDecor from './ShelfDecor.astro';
+
+interface Props { cell: SceneryCell }
+const { cell } = Astro.props;
+const sketch = scenerySketch(cell);
+if (!sketch) return;
+const { kind, seed, center } = sketch;
+const { width, height } = kind === 'lamp' ? DECOR_META.lamp : { width: 10 * SKETCH_SCALE, height: 12 * SKETCH_SCALE };
+const left = center - cell.x - (BOARD_THICKNESS + width) / 2;
+const parts = kind === 'lamp' ? [] : sketchParts(kind, seed);
+const round = (n: number) => +n.toFixed(2);
+const path = (points: number[][]) => 'M' + points.map(([x, y]) => round(x) + ' ' + round(y)).join('L');
+const contours = parts.flatMap(part => part.kind === 'lines' ? part.lines : [])
+  .map(line => path(line.points) + (line.closed ? 'Z' : '')).join('');
+---
+<div class="flat-decor flat-sketch" style={`--dx:${left};--dw:${width};--dh:${height}`}>
+  {kind === 'lamp' ? <ShelfDecor kind="lamp" /> : (
+    <svg viewBox="-5 -12 10 12" stroke="currentColor" stroke-width=".055" fill="var(--paper)" stroke-linejoin="round">
+      <g transform="scale(1 -1)">
+        {parts.map(part => part.kind === 'plane' && <path d={path(part.points) + 'Z'} />)}
+        {parts.map(part => part.kind === 'box' && (
+          <rect x={round(-part.w / 2)} y={round(-part.h / 2)} width={round(part.w)} height={round(part.h)}
+            transform={`translate(${round(part.cx)} ${round(part.cy)}) rotate(${round(part.rotZ * 180 / Math.PI)})`} />
+        ))}
+        {contours && <path d={contours} fill="none" />}
+      </g>
+    </svg>
+  )}
+</div>
+
+<style>
+  .flat-sketch {
+    left: calc(var(--unit) * var(--dx));
+    width: calc(var(--unit) * var(--dw));
+    height: calc(var(--unit) * var(--dh));
+    color: var(--wire);
+    opacity: .58;
+  }
+  .flat-sketch svg { width: 100%; height: 100%; overflow: visible; }
+</style>

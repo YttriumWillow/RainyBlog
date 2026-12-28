@@ -1,0 +1,22 @@
+---
+import Base from '../layouts/Base.astro';
+import { loadSiteConfig } from '../data/site';
+
+const site = await loadSiteConfig();
+---
+
+<Base title="关于" description={site.description}>
+  <div class="wrap">
+    <div class="page-head">
+      <h1>关于 {site.title}</h1>
+      <p>{site.description}</p>
+    </div>
+    <div class="prose" style="max-width: var(--measure);">
+      <h2>在书架上找一篇文章</h2>
+      <p>每本书都是一篇文章。滚轮沿 S 形逐格浏览，抓住书架往上、下、左、右拖动就能换格。点分类或搜索结果，镜头会直接移向目标。</p>
+      <p>想按内容查找，可以用<a href="/search/">全文搜索</a>，也可以在<a href="/archive/">归档</a>按日期、分类或标签浏览。</p>
+      <p>在书架上按 <kbd>/</kbd> 搜索，用四个方向键换格。点书脊或按 <kbd>Tab</kbd> 选书，按 <kbd>Enter</kbd> 阅读，按 <kbd>Esc</kbd> 放回。</p>
+      <p><a href="/">回到书架 →</a></p>
+    </div>
+  </div>
+</Base>

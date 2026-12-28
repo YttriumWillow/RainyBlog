@@ -1,0 +1,24 @@
+node_modules/
+dist/
+.astro/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+npm-debug.log*
+# 服务器私钥等敏感文件，绝不上传
+keys/
+*.pem
+session-archive/
+.history/
+.rainy-*/
+.rainy.lock
+/working/
+*.rainy.gz
+/uploads/
+/src/content/posts/
+/src/data/*.json
+/public/gallery/
+/.rainy-content/
+*.rainy.gz.tmp

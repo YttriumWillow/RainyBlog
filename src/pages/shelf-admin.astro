@@ -1,0 +1,164 @@
+---
+import '../styles/admin.css';
+import '../styles/flat-shelf.css';
+import '../styles/editor.css';
+import AdminNav from '../components/AdminNav.astro';
+import CoverPicker from '../components/CoverPicker.astro';
+import ConfigHistory from '../components/ConfigHistory.astro';
+import ShelfDecor from '../components/ShelfDecor.astro';
+import Icon from '../components/Icon.astro';
+import Base from '../layouts/Base.astro';
+import {
+  BOOK_HEIGHTS, BOOK_TILTS, BOOK_TONES, BOOK_WIDTHS, DECOR_KINDS, DECOR_META, TONE_LABELS,
+} from '../lib/archive-wall/display';
+import { arrangeLibrary } from '../lib/archive-wall/library';
+import { shelfDisplayRevision } from '../lib/archive-wall/config';
+import { loadLibrary } from '../lib/archive-wall/source';
+import { getPublishedPosts } from '../lib/posts';
+
+const { source, config, problem } = await loadLibrary(await getPublishedPosts());
+const { categories, bays } = arrangeLibrary(source, config);
+const revision = shelfDisplayRevision(config);
+const payload = JSON.stringify({ source, config, revision }).replace(/</g, '\\u003c');
+const fields = [
+  { key: 'tilt', label: '摆放', values: BOOK_TILTS, labels: ['左倾', '直立', '右倾', '平放'] },
+  { key: 'height', label: '高度', values: BOOK_HEIGHTS, labels: ['矮', '中', '高'] },
+  { key: 'width', label: '厚度', values: BOOK_WIDTHS, labels: ['薄', '中', '厚'] },
+  { key: 'tone', label: '纸色', values: BOOK_TONES, labels: BOOK_TONES.map(t => TONE_LABELS[t]) },
+];
+---
+
+<Base title="书架管理" noindex>
+  <div class="shelf-admin wrap" data-shelf-admin>
+    <AdminNav />
+    <header class="sa-head">
+      <div>
+        <h1>书架管理</h1>
+        <p>共 {source.entries.length} 篇 · {categories.length} 个分类 · {bays.length} 格</p>
+      </div>
+      {bays.length > 0 && <div class="sa-actions">
+        <span data-dirty hidden>尚未保存</span>
+        <button type="button" data-act="undo" title="撤销 (Ctrl + Z)" disabled>撤销</button>
+        <button type="button" data-act="redo" title="重做 (Ctrl + Shift + Z)" disabled>重做</button>
+        <button type="button" data-act="reset">恢复默认</button>
+        <button type="button" class="sa-save" data-act="save" disabled>保存陈列</button>
+      </div>}
+    </header>
+    {problem && <p class="admin-error">{problem}。已暂停保存以保护原配置。</p>}
+    <ConfigHistory kind="shelf-display" revision={revision} />
+    <div class="sa-toast" data-toast role="status" aria-live="polite" hidden></div>
+    {bays.length === 0 ? (
+      <div class="empty"><p>发布文章后，书架会按分类自动排好。</p><a href="/admin/posts/new/">写第一篇文章 →</a></div>
+    ) : (
+      <>
+        <noscript>请启用 JavaScript 以调整书架。</noscript>
+        <p class="sa-guide">发布文章后自动按分类上架，每格最多五本。点书可改外观，拖动书脊或目录中的标题可在分类内调整顺序。</p>
+        <div class="sa-workspace" data-panel="library">
+          <div class="sa-tabs" role="group" aria-label="编辑区域">
+            <button type="button" data-panel-link="library" aria-pressed="true">书目</button>
+            <button type="button" data-panel-link="detail" aria-pressed="false">装帧</button>
+            <button type="button" data-panel-link="decor" aria-pressed="false">摆件</button>
+          </div>
+          <aside class="sa-library">
+            <label class="sa-find">
+              <Icon name="search" />
+              <input type="search" placeholder="查找书名或分类" aria-label="查找书名或分类" autocomplete="off" data-find />
+            </label>
+            <div class="sa-matches" data-matches hidden></div>
+            <div class="sa-row">
+              <h2>分类</h2>
+              <div class="sa-arrows">
+                <button type="button" data-act="cat-up" aria-label="分类前移" title="分类前移">↑</button>
+                <button type="button" data-act="cat-down" aria-label="分类后移" title="分类后移">↓</button>
+              </div>
+            </div>
+            <nav data-categories aria-label="切换分类"></nav>
+            <div class="sa-row">
+              <h2>目录</h2>
+              <select data-sort aria-label="分类内排序">
+                <option value="default">默认顺序</option>
+                <option value="date">最新在前</option>
+                <option value="title">按标题</option>
+                <option value="words">长文在前</option>
+                <option value="manual" disabled>手动排序</option>
+              </select>
+            </div>
+            <div data-order role="group" aria-label="分类内文章顺序"></div>
+          </aside>
+          <div class="sa-main">
+            <section class="sa-preview">
+              <div class="sa-row">
+                <h2 data-category></h2>
+                <button type="button" class="sa-toggle" data-act="view" aria-pressed="false" title="用首页的视角预览当前格">
+                  <Icon name="cube" />立体预览
+                </button>
+                <div class="sa-arrows">
+                  <button type="button" data-act="prev" aria-label="上一格"><Icon name="chevron-left" /></button>
+                  <span data-bay-number></span>
+                  <button type="button" data-act="next" aria-label="下一格"><Icon name="chevron-right" /></button>
+                </div>
+              </div>
+              <div class="sa-picture">
+                <div class="flat-shelf" data-preview role="group" aria-label="正视预览，点书脊选书"></div>
+                <canvas data-preview-scene aria-label="立体预览，点书脊选书，也可在目录中选择" hidden></canvas>
+              </div>
+              <div class="sa-row sa-move">
+                <button type="button" data-act="earlier">← 前移</button>
+                <span data-book-number></span>
+                <button type="button" data-act="later">后移 →</button>
+              </div>
+            </section>
+            <section class="sa-decor">
+              <div class="sa-row">
+                <h2>本格摆件</h2>
+                <button type="button" data-act="decor-auto">恢复默认</button>
+                <button type="button" data-act="decor-clear">留空</button>
+              </div>
+              <div data-chips></div>
+              <div class="sa-choices">
+                {DECOR_KINDS.map((kind) => (
+                  <button type="button" data-add={kind} title={`添加${DECOR_META[kind].label}`}>
+                    <ShelfDecor kind={kind} />
+                    <span>{DECOR_META[kind].label.replace(/现代|微单|几何|桌面|头戴/g, '')}</span>
+                  </button>
+                ))}
+              </div>
+              <label class="sa-auto"><input type="checkbox" data-auto /> 未设置摆件的书格自动布置</label>
+            </section>
+          </div>
+          <section class="sa-detail">
+            <div class="sa-row">
+              <h2>选中的书</h2>
+              <button type="button" data-act="book-reset">恢复自动</button>
+            </div>
+            <h3 data-title></h3>
+            <p data-date></p>
+            <div class="sa-links">
+              <a data-edit target="_blank" rel="noopener">编辑文章 ↗</a>
+              <a data-locate target="_blank" rel="noopener">查看已保存的书架 ↗</a>
+            </div>
+            <CoverPicker />
+            {fields.map(({ key, label, values, labels }) => (
+              <fieldset data-field={key}>
+                <legend>{label}</legend>
+                <div class="sa-options">
+                  <button type="button" data-value="">自动</button>
+                  {values.map((value, i) => (
+                    <button type="button" data-value={value}>
+                      {key === 'tone' && <i data-tone={value}></i>}{labels[i]}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+            <small>调整只影响书架。要换分类，在「编辑文章」中修改分类即可。</small>
+          </section>
+        </div>
+        <script type="application/json" data-shelf-payload is:inline set:html={payload} />
+      </>
+    )}
+  </div>
+</Base>
+<script>
+  import '../lib/archive-wall/admin-client';
+</script>

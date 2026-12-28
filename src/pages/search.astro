@@ -1,0 +1,211 @@
+---
+import Base from '../layouts/Base.astro';
+import { searchPage, parseSearchPage, searchUrl } from '../lib/content/search';
+import { getPublishedPosts } from '../lib/posts';
+import '../styles/search.css';
+
+// 服务端按 ?q= 直接渲染结果：没有 JS 也能搜，链接也能分享。
+// 有 JS 时输入框会在停手 200 毫秒后去 /api/search/ 取结果重绘，不用刷新。
+const query = (Astro.url.searchParams.get('q') ?? '').trim();
+const requestedPage = parseSearchPage(Astro.url.searchParams.get('page'));
+const data = searchPage(query ? await getPublishedPosts() : [], query, requestedPage);
+const { results, total, page, totalPages } = data;
+---
+
+<Base title="搜索" description="搜索文章。">
+  <div class="wrap">
+    <div class="page-head">
+      <p class="eyebrow">SEARCH · 全文检索</p>
+      <h1>搜索</h1>
+      <p>按标题、标签、分类、摘要和正文查找文章。想在首页快速定位，点结果下面的「在书架定位」。</p>
+    </div>
+
+    <form class="search__form" method="get" action="/search/" role="search" data-search-form>
+      <input
+        class="search__input"
+        type="search"
+        name="q"
+        value={query}
+        placeholder="搜索文章…"
+        aria-label="搜索文章"
+        autocomplete="off"
+        data-search-input
+      />
+      <button type="submit" class="search__submit">搜索</button>
+    </form>
+
+    <p class="search__count" data-search-count aria-live="polite">
+      {query ? `「${query}」找到 ${total} 篇` : '输入关键词开始搜索。'}
+    </p>
+
+    <ul class="post-list" data-search-results>
+      {
+        results.map((result) => (
+          <li>
+            <a class="post-list__link" href={result.url}>
+              <time class="post-list__date" datetime={result.date}>{result.date}</time>
+              <span class="post-list__title">{result.title}</span>
+              <span class="post-list__meta">{result.category}</span>
+              {/* 摘要由服务端转义过，只有命中处包了 <mark> */}
+              <p class="post-list__desc" set:html={result.snippet} />
+            </a>
+            <a class="search__locate" href={'/?book=' + encodeURIComponent(result.id)}>在书架定位 →</a>
+          </li>
+        ))
+      }
+      {query && results.length === 0 && <li class="search__empty">没有找到「{query}」。</li>}
+    </ul>
+    <nav class="search__pages" aria-label="搜索结果分页" data-search-pages hidden={totalPages <= 1}>
+      {page > 1 && <a href={searchUrl(query, page - 1)} data-search-page={page - 1} rel="prev">上一页</a>}
+      <span data-search-position>{page} / {totalPages}</span>
+      {page < totalPages && <a href={searchUrl(query, page + 1)} data-search-page={page + 1} rel="next">下一页</a>}
+    </nav>
+  </div>
+</Base>
+
+<script>
+  import type { SearchResponse } from '../lib/content/search';
+
+  const form = document.querySelector<HTMLFormElement>('[data-search-form]');
+  const input = document.querySelector<HTMLInputElement>('[data-search-input]');
+  const list = document.querySelector<HTMLElement>('[data-search-results]');
+  const count = document.querySelector<HTMLElement>('[data-search-count]');
+  const pages = document.querySelector<HTMLElement>('[data-search-pages]');
+
+  if (form && input && list && count && pages) {
+    // 外面已经判过非空，但函数声明里拿不到这个推断，
+    // 所以先存成"一定不为空"的局部变量，闭包里就不用到处写 ! 了
+    const inputEl = input;
+    const listEl = list;
+    const countEl = count;
+    const pagesEl = pages;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // 上一次请求还没回来就又输入了：把旧的取消掉，只认最后一次
+    let controller: AbortController | null = null;
+
+    function toNode(result: SearchResponse['results'][number]): HTMLElement {
+      const li = document.createElement('li');
+
+      const link = document.createElement('a');
+      link.className = 'post-list__link';
+      link.href = result.url;
+
+      const time = document.createElement('time');
+      time.className = 'post-list__date';
+      time.dateTime = result.date;
+      time.textContent = result.date;
+
+      const title = document.createElement('span');
+      title.className = 'post-list__title';
+      title.textContent = result.title;
+
+      const meta = document.createElement('span');
+      meta.className = 'post-list__meta';
+      meta.textContent = result.category;
+
+      const snippet = document.createElement('p');
+      snippet.className = 'post-list__desc';
+      // 服务端已经转义过，HTML 里只有 <mark> 标签
+      snippet.innerHTML = result.snippet;
+
+      link.append(time, title, meta, snippet);
+
+      const locate = document.createElement('a');
+      locate.className = 'search__locate';
+      locate.href = '/?book=' + encodeURIComponent(result.id);
+      locate.textContent = '在书架定位 →';
+
+      li.append(link, locate);
+      return li;
+    }
+
+    function render(data: SearchResponse): void {
+      const nodes = data.results.map(toNode);
+      if (data.query && nodes.length === 0) {
+        const empty = document.createElement('li');
+        empty.className = 'search__empty';
+        empty.textContent = '没有找到「' + data.query + '」。';
+        nodes.push(empty);
+      }
+      listEl.replaceChildren(...nodes);
+      countEl.textContent = data.query
+        ? '「' + data.query + '」找到 ' + data.total + ' 篇'
+        : '输入关键词开始搜索。';
+      pagesEl.hidden = data.totalPages <= 1;
+      pagesEl.replaceChildren();
+      function pageLink(page: number, label: string, rel: string): HTMLAnchorElement {
+        const link = document.createElement('a');
+        link.href = pageUrl(data.query, page);
+        link.dataset.searchPage = String(page);
+        link.rel = rel;
+        link.textContent = label;
+        return link;
+      }
+      if (data.page > 1) pagesEl.append(pageLink(data.page - 1, '上一页', 'prev'));
+      const position = document.createElement('span');
+      position.textContent = data.page + ' / ' + data.totalPages;
+      pagesEl.append(position);
+      if (data.page < data.totalPages) pagesEl.append(pageLink(data.page + 1, '下一页', 'next'));
+    }
+
+    function pageUrl(q: string, page = 1): string {
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (page > 1) params.set('page', String(page));
+      return '/search/' + (params.size ? '?' + params.toString() : '');
+    }
+
+    async function run(q: string, page = 1, navigate = true): Promise<void> {
+      if (navigate && location.pathname + location.search !== pageUrl(q, page)) {
+        history.pushState(null, '', pageUrl(q, page));
+      }
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      try {
+        const params = new URLSearchParams({ q, page: String(page) });
+        const res = await fetch('/api/search/?' + params, { signal: request.signal });
+        if (!res.ok) throw new Error('搜索请求失败');
+        const data = (await res.json()) as SearchResponse;
+        if (!request.signal.aborted) render(data);
+      } catch (error) {
+        // 被自己取消的请求不是错误
+        if ((error as Error).name !== 'AbortError') countEl.textContent = '搜索出错了，刷新页面试试。';
+      }
+    }
+
+    inputEl.addEventListener('input', () => {
+      clearTimeout(timer);
+      controller?.abort();
+      timer = setTimeout(() => void run(inputEl.value.trim()), 200);
+    });
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      clearTimeout(timer);
+      void run(inputEl.value.trim());
+    });
+
+    pagesEl.addEventListener('click', (event) => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-search-page]');
+      if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      clearTimeout(timer);
+      const url = new URL(link.href);
+      const q = url.searchParams.get('q') ?? '';
+      inputEl.value = q;
+      void run(q, Number(link.dataset.searchPage));
+      countEl.scrollIntoView({ block: 'nearest' });
+    });
+
+    window.addEventListener('popstate', () => {
+      clearTimeout(timer);
+      const params = new URLSearchParams(location.search);
+      const q = (params.get('q') ?? '').trim();
+      const page = Number(params.get('page') ?? 1);
+      inputEl.value = q;
+      void run(q, Number.isSafeInteger(page) && page > 0 ? page : 1, false);
+    });
+  }
+</script>

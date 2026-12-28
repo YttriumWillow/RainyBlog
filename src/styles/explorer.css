@@ -1,0 +1,129 @@
+/* =========================================================
+   列表页的筛选条（归档 / 标签 / 分类共用）
+   ========================================================= */
+
+.explorer__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1.4rem;
+}
+
+.explorer__q {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.48rem 0.75rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: var(--hair) solid var(--rule);
+  border-radius: 2px;
+  transition:
+    border-color 0.16s var(--ease),
+    box-shadow 0.16s var(--ease);
+}
+
+.explorer__q:focus {
+  outline: none;
+  border-color: var(--crimson);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.explorer__sort {
+  padding: 0.48rem 0.65rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: var(--hair) solid var(--rule);
+  border-radius: 2px;
+}
+
+.explorer__submit {
+  padding: 0.48rem 1.05rem;
+  background: var(--crimson);
+  color: var(--on-crimson);
+  border: var(--hair) solid var(--crimson-deep);
+  border-radius: 2px;
+  font-size: 0.9rem;
+  transition:
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease);
+}
+
+.explorer__submit:hover {
+  background: var(--crimson-bright);
+}
+
+.explorer__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  margin-bottom: 0.9rem;
+}
+
+.explorer__label {
+  margin-right: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+}
+
+/* chip：没有 JS 时是链接，有 JS 时是按钮，两种状态下看起来一样 */
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.14rem 0.68rem;
+  background: var(--card);
+  border: var(--hair) solid var(--rule);
+  border-radius: 2px;
+  font-size: 0.85rem;
+  line-height: 1.75;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color 0.15s var(--ease),
+    color 0.15s var(--ease),
+    background 0.15s var(--ease);
+}
+
+.chip span {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip:hover {
+  border-color: var(--crimson);
+  color: var(--accent);
+}
+
+/* 选中的 chip：故宫红实底反白，确保双主题高对比度 */
+.chip[data-active],
+.chip[aria-pressed='true'] {
+  border-color: var(--crimson-deep);
+  background: var(--crimson);
+  color: var(--on-crimson);
+}
+
+.chip[data-active] span,
+.chip[aria-pressed='true'] span {
+  color: color-mix(in srgb, var(--on-crimson) 80%, var(--gold));
+}
+
+.explorer__count {
+  margin: 1.2rem 0 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.explorer__empty {
+  padding: 1.5rem 1rem;
+  color: var(--ink-3);
+}

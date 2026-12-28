@@ -1,0 +1,12 @@
+---
+/** 在成功跳转后的页面清理对应浏览器备份。 */
+---
+<script>
+  import { clearSavedToken, removeSavedParameter } from '../lib/admin/autosave';
+
+  const token = new URL(window.location.href).searchParams.get('saved');
+  if (token !== null) {
+    try { clearSavedToken(window.localStorage, token); } catch { /* 存储可能被禁用 */ }
+    window.history.replaceState(window.history.state, '', removeSavedParameter(window.location.href));
+  }
+</script>

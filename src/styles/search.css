@@ -1,0 +1,114 @@
+/* =========================================================
+   搜索页：表单、计数、带高亮的摘要
+   ========================================================= */
+
+.search__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.search__input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  padding: 0.48rem 0.75rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: var(--hair) solid var(--rule);
+  border-radius: 2px;
+  transition:
+    border-color 0.16s var(--ease),
+    box-shadow 0.16s var(--ease);
+}
+
+.search__input:focus {
+  outline: none;
+  border-color: var(--crimson);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.search__submit {
+  padding: 0.48rem 1.15rem;
+  background: var(--crimson);
+  color: var(--on-crimson);
+  border: var(--hair) solid var(--crimson-deep);
+  border-radius: 2px;
+  font-size: 0.9rem;
+  transition:
+    background-color 0.16s var(--ease),
+    transform 0.16s var(--ease);
+}
+
+.search__submit:hover {
+  background: var(--crimson-bright);
+  transform: translateY(-1px);
+}
+
+.search__count {
+  margin: 0 0 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 「在书架定位」：和标题那一列对齐 */
+.search__locate {
+  display: inline-block;
+  margin: -0.25rem 0 0.8rem 7.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.search__locate:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .search__locate {
+    margin-left: 0.9rem;
+  }
+}
+
+/* 命中的词：绛红淡底 */
+.post-list mark {
+  padding: 0 0.15em;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border-radius: 2px;
+}
+
+.search__empty {
+  padding: 1.5rem 1rem;
+  color: var(--ink-3);
+}
+
+.search__pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin: 1.25rem 0;
+  font-size: 0.9rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.search__pages[hidden] {
+  display: none;
+}
+
+.search__pages a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.search__pages a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

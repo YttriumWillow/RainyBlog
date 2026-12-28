@@ -1,0 +1,152 @@
+---
+import AdminNav from '../../components/AdminNav.astro';
+import Base from '../../layouts/Base.astro';
+import { listBackups } from '../../../scripts/content-store.mjs';
+import { siteStore } from '../../lib/content/backup';
+import { formatTime } from '../../lib/admin/timeline';
+import '../../styles/admin.css';
+
+const backups = await listBackups(siteStore());
+const label = (file: string) => formatTime(Number(file.split('-')[0]));
+---
+<Base title="数据管理" noindex>
+  <div class="admin wrap data">
+    <AdminNav />
+    <header><h1>数据管理</h1><p>备份、迁移和恢复本书架上的内容。</p></header>
+    <section class="admin-panel">
+      <h2>完整内容备份</h2>
+      <p>包含文章、独立改稿、上传图片、馆藏、画廊、书架陈列、站点配置、历史版本和回收站。账号凭据、环境变量、浏览器临时备份和应用代码不在包内。</p>
+      <a class="admin-primary" href="/api/admin/backup/" download>下载当前备份 ↓</a>
+      <small class="admin-note">文件未经加密，可能包含私密内容，请妥善保管。在线打包最多 48 MiB 原始内容。</small>
+    </section>
+    <section class="admin-panel">
+      <h2>恢复与迁移</h2>
+      <p>只导入可信备份。先查看每个文件的变化，确认后才写入。恢复前会在本站保留一份回退点。</p>
+      <form data-restore class="admin-form" method="post" enctype="multipart/form-data">
+        <noscript>恢复时需要 JavaScript 来预览和确认文件变化。</noscript>
+        {backups.length > 0 && <label class="admin-field"><span>来源</span>
+          <select name="checkpoint">
+            <option value="">选择本机文件</option>
+            {backups.map(b => <option value={b.name}>{label(b.name)} · 回退点</option>)}
+          </select>
+        </label>}
+        <label class="admin-field" data-file><span>备份文件</span>
+          <input type="file" name="file" accept=".gz,.rainy.gz,application/gzip" required />
+        </label>
+        <label class="admin-field"><span>恢复方式</span>
+          <select name="mode">
+            <option value="merge">合并导入 · 同名文件以备份为准，保留本站其他文件</option>
+            <option value="replace">完整还原 · 移除备份中没有的本站内容</option>
+          </select>
+        </label>
+        <div class="admin-actions"><button type="submit" class="admin-secondary">校验并预览变化</button></div>
+        <output role="status" data-message aria-live="polite"></output>
+        <div hidden data-review>
+          <ul data-changes></ul>
+          <label class="admin-check"><input type="checkbox" data-confirm />已核对变化，并信任备份来源</label>
+          <button type="button" data-apply disabled class="admin-primary">确认恢复</button>
+        </div>
+      </form>
+    </section>
+    <section class="admin-panel">
+      <h2>回退点</h2>
+      <p class="admin-note">每次恢复或同步实际改动内容前自动创建，时间按北京时间显示。可直接下载，或在上方选择恢复。</p>
+      {backups.length === 0 && <p>暂无回退点。</p>}
+      {backups.map(b => <div class="checkpoint"><time>{label(b.name)}</time>
+        <span>{(b.size / 1024 / 1024).toFixed(2)} MiB</span>
+        <a href={'/api/admin/backup/?checkpoint=' + encodeURIComponent(b.name)} download>下载 ↓</a>
+      </div>)}
+    </section>
+  </div>
+</Base>
+
+<style>
+  .data header { margin: 1rem 0 2rem; }
+  .data h1 { margin-bottom: .4rem; }
+  .data h2 { font: 600 1.15rem var(--font-serif); }
+  .data p { color: var(--ink-2); line-height: 1.8; font-size: .92rem; }
+  .data .admin-panel { padding: clamp(1rem, 3vw, 1.65rem); }
+  .data .admin-primary { display: inline-block; text-decoration: none; margin: .5rem 0 1rem; }
+  .data :disabled { opacity: .5; cursor: default; }
+  .data small { display: block; }
+  .data label, .data input, .data select { min-width: 0; max-width: 100%; }
+  .data [data-changes] { list-style: none; max-height: 16rem; overflow: auto; padding: 1rem; overflow-wrap: anywhere;
+    font: .83rem/1.85 var(--font-code); background: var(--paper-2); border-block: 1px solid var(--rule-soft); }
+  .data [data-changes] :global([data-action=remove]), [data-message][data-warning] { color: var(--accent-ink); }
+  .data output:empty { display: none; }
+  .checkpoint { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; font-size: .88rem; padding: .7rem 0; border-top: 1px solid var(--rule-soft); }
+  .checkpoint a { margin-left: auto; }
+</style>
+<script>
+  type Change = { name: string; action: 'add' | 'update' | 'remove' };
+  type Preview = { current:string; target:string; changes: Change[]; count:number };
+  const form = document.querySelector<HTMLFormElement>('[data-restore]')!;
+  const review = form.querySelector<HTMLElement>('[data-review]')!;
+  const status = form.querySelector<HTMLOutputElement>('[data-message]')!;
+  const apply = form.querySelector<HTMLButtonElement>('[data-apply]')!;
+  const confirm = form.querySelector<HTMLInputElement>('[data-confirm]')!;
+  const file = form.querySelector<HTMLInputElement>('[name=file]')!;
+  const from = form.querySelector<HTMLSelectElement>('[name=checkpoint]');
+  let preview: Preview | undefined;
+  function clear() {
+    preview = undefined;
+    review.hidden = true;
+    status.textContent = '';
+    confirm.checked = false;
+    apply.disabled = true;
+    file.disabled = Boolean(from?.value);
+    form.querySelector<HTMLElement>('[data-file]')!.hidden = file.disabled;
+  }
+  async function request(action: 'preview' | 'restore') {
+    const data = new FormData(form);
+    data.set('action', action);
+    if (action === 'restore') {
+      if (!preview || !confirm.checked) return;
+      data.set('current',preview.current);
+      data.set('target',preview.target);
+      data.set('confirm','restore');
+    }
+    clear();
+    const controls = [...form.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>('input, select, button')];
+    controls.forEach(c => c.disabled = true);
+    status.removeAttribute('data-warning');
+    status.textContent = action === 'preview' ? '正在核对文件…' : '正在备份原内容并恢复…';
+    try {
+      const response = await fetch('/api/admin/backup/', {method:'POST',body:data});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '操作失败');
+      if (action === 'restore') {
+        status.textContent = '已恢复 ' + result.count + ' 个文件。';
+        location.replace('/admin/?msg=' + encodeURIComponent(status.textContent + '原内容可在数据管理中找回。'));
+        return;
+      }
+      preview = result as Preview;
+      const {changes} = preview;
+      const counts = (kind:string) => changes.filter(c=>c.action===kind).length;
+      status.textContent = '已校验 ' + preview.count + ' 个文件 · 新增 ' + counts('add') + ' · 替换 ' + counts('update') + ' · 移除 ' + counts('remove');
+      status.toggleAttribute('data-warning', counts('remove') > 0);
+      const labels = {add:'新增',update:'替换',remove:'移除'};
+      form.querySelector('[data-changes]')!.replaceChildren(...changes.map(item => {
+        const li = document.createElement('li');
+        li.dataset.action = item.action;
+        li.textContent = labels[item.action] + '　' + item.name;
+        return li;
+      }));
+      review.hidden = !changes.length;
+    } catch (error) {
+      status.setAttribute('data-warning','');
+      status.textContent = (error as Error).message;
+    } finally {
+      controls.forEach(c => c.disabled = false);
+      file.disabled = Boolean(from?.value);
+      apply.disabled = true;
+    }
+  }
+  form.addEventListener('change', e => {
+    if (e.target === confirm) apply.disabled = !confirm.checked || !preview;
+    else clear();
+  });
+  form.onsubmit = e => { e.preventDefault(); void request('preview'); };
+  apply.onclick = () => { void request('restore'); };
+  clear();
+</script>

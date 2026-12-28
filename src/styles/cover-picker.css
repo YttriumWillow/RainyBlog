@@ -1,0 +1,100 @@
+.sa-covers, .sa-covers [data-cover-open], .cp-manual > div {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+}
+.sa-covers {
+  padding-block: .85rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: .84rem;
+}
+.sa-covers [data-cover-open] { text-align: left; flex: 1; }
+.sa-covers b { font-weight: 500; color: var(--ink-2); }
+.sa-covers [data-cover-label] { display: block; color: var(--accent-ink); margin-top: .27rem; }
+.sa-covers [data-cover-reset] { font-size: .8rem; color: var(--ink-3); }
+.cover-face {
+  position: relative;
+  display: block;
+  flex: none;
+  background: var(--paper);
+  border: 1px solid var(--ink-2);
+  box-shadow: 2px 0 var(--paper-3), 3px 0 var(--ink-2), 5px 4px 8px #1c1a151a;
+}
+.cover-face[data-tone=zhe] { background: var(--paper-2); }
+.cover-face[data-tone=yanzhi] { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
+.cover-face[data-tone=dai] { background: color-mix(in srgb, #718279 16%, var(--paper)); }
+.cover-face[data-tone=jiang] { background: var(--crimson); }
+.cover-face canvas, .cover-face img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover-face canvas { filter: brightness(.13); }
+[data-theme=dark] .cover-face canvas, .cover-face[data-tone=jiang] canvas { filter: brightness(.92); }
+.cover-face:not(:has(img:not([hidden])))::after {
+  content: '';
+  position: absolute;
+  top: 45%;
+  left: 17.4%;
+  width: 8.1%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.cover-face[data-tone=jiang]::after { background: var(--on-crimson); }
+[data-cover-mini] { width: 2.65rem; margin-right: .25rem; }
+.cp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  min-height: 0;
+  overflow-y: auto;
+}
+.cp-sample, .cp-pictures { min-width: 0; padding: 1.35rem; }
+.cp-sample { background: var(--paper-2); text-align: center; }
+.cp-sample .cover-face { width: min(78%, 12rem, 24svh); margin: .8rem auto 1.6rem; }
+.cp-sample .cover-face.can-pan { touch-action: none; user-select: none; cursor: grab; }
+.cp-sample .cover-face.can-pan:active { cursor: grabbing; }
+.cp-sample .cover-face > * { pointer-events: none; }
+.cp-sample h3 {
+  font-size: 1.05rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cp-sample .sa-options { margin: 1rem 0 .85rem; justify-content: center; }
+.cp-position { display: flex; align-items: center; gap: .6rem; font-size: .8rem; color: var(--ink-2); }
+.cp-position input { min-width: 0; flex: 1; cursor: ew-resize; }
+.cp-position:has(:disabled) { opacity: .55; }
+.cp-pictures { display: flex; flex-direction: column; }
+.cp-sample [data-cover-theme] { font-size: .78rem; color: var(--accent-ink); margin-top: .65rem; }
+.cp-sample[data-theme=light] .cover-face:not([data-tone=jiang]) canvas { filter: brightness(.13); }
+.cp-sample .cp-styles { margin-bottom: .4rem; }
+.cp-styles + .sa-options { margin-top: .45rem; }
+.cp-sample .sa-options [aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); }
+.cp-pictures .media-grid {
+  padding: .95rem 0;
+  height: clamp(10rem, 33svh, 20rem);
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  font-size: .84rem;
+  color: var(--ink-2);
+  flex: 1 0 auto;
+}
+.cp-pictures .media-grid:not(:has(button)) { display: block; }
+.cp-manual { padding-top: .95rem; border-top: 1px solid var(--rule); }
+.cp-manual button, .cp-manual input { border: 1px solid var(--rule); border-radius: 3px; padding: .45rem .65rem; }
+.cp-manual button { background: var(--card); flex: none; }
+.cp-manual label { display: block; margin-top: 1rem; font-size: .82rem; color: var(--ink-2); }
+.cp-manual input { margin-top: .35rem; width: 100%; }
+[data-cover-status].error { color: var(--accent-ink); }
+@media (max-width: 680px) {
+  .cp-layout { display: block; }
+  .cp-sample, .cp-pictures { padding: .7rem 1rem; }
+  .cp-sample { display: flex; align-items: center; text-align: left; gap: 1.2rem; }
+  .cp-sample .cover-face { width: min(25%, 6rem); margin: .2rem 0; }
+  .cp-sample h3 { font-size: .96rem; }
+  .cp-sample > div { min-width: 0; flex: 1; }
+  .cp-sample .sa-options { margin: .6rem 0; justify-content: flex-start; }
+  .cp-sample .sa-options button { padding-inline: .32rem; font-size: .78rem; }
+  .cp-manual label { margin-top: .6rem; }
+  .cp-manual input { font-size: 1rem; }
+  .cp-pictures .media-grid { height: clamp(7rem, 20svh, 12rem); }
+  .cp-pictures .media-grid:not(:has(button)) { height: auto; min-height: 4.3rem; }
+  .cp-manual > div { gap: .6rem; }
+}

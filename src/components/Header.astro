@@ -1,0 +1,58 @@
+---
+import Icon from './Icon.astro';
+import { loadSiteConfig } from '../data/site';
+
+const site = await loadSiteConfig();
+const path = Astro.url.pathname;
+const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+---
+
+<header class="site-header">
+  <div class="wrap site-header__inner">
+    <a class="brand" href="/">
+      <svg class="brand__mark" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
+        <path d="M2.5 5.5h5v17h-5zM2.5 9h5M7.5 2.5H13v20H7.5zM8 19.5h5M.5 22.5h27" />
+        <path fill="var(--accent)" stroke="var(--accent)" d="m14.4 6.7 5-1.4 4.6 16-5 1.2z" />
+        <path stroke="var(--paper)" d="m15 10 5.8-1.6" />
+      </svg>
+      <span>{site.title}</span>
+      {site.tagline && <span class="brand__tag">{site.tagline}</span>}
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      {
+        site.nav.map((item) => (
+          <a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+            {item.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    <div class="header-actions">
+      <a class="icon-btn" href="/search/" data-astro-reload aria-label="搜索" title="搜索">
+        <Icon name="search" />
+      </a>
+      <button
+        class="icon-btn theme-toggle"
+        type="button"
+        aria-label="切换深浅主题"
+        title="切换深浅主题"
+      >
+        <Icon name="sun" class="icon--sun" />
+        <Icon name="moon" class="icon--moon" />
+      </button>
+    </div>
+  </div>
+</header>
+
+<script>
+  document.addEventListener('click', event => {
+    if (!(event.target instanceof Element) || !event.target.closest('.theme-toggle')) return;
+    const root = document.documentElement;
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch {}
+    window.dispatchEvent(new CustomEvent('themechange', { detail: next }));
+  });
+</script>
