@@ -41,6 +41,12 @@ export const postSchema = z.object({
   publishAt: z.preprocess(blank, z.coerce.date().optional()),
   visibility: z.enum(['public', 'private', 'unlisted']).optional(),
   category: z.string(),
+  series: z.preprocess(v => typeof v === 'string' && !v.trim() ? undefined : blank(v), z.string().trim().max(80).optional()),
+  volume: z.preprocess(v => {
+    if (v === '' || v === null || v === undefined) return undefined;
+    if (typeof v === 'string' && /^\d+$/.test(v.trim())) return Number(v.trim());
+    return v;
+  }, z.number().int().min(1).max(9999).optional()),
   tags: z.array(z.string()).default([]),
   description: z.string().optional(),
   hero: z.preprocess(blank, z.string().trim().refine(isImageSource, '头图请使用站内路径或 HTTPS 图片地址').optional()),

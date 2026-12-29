@@ -25,12 +25,15 @@ const state = readState(Astro.url.searchParams, {
   year: initial?.year ? String(initial.year) : undefined,
 });
 const results = filterPosts(all, state);
-const filtered = Boolean(state.q || state.year || state.cat || state.tag);
+const filtered = Boolean(state.q || state.year || state.cat || state.tag || state.series);
 
 // chip 上的数字按"全部文章"统计，不随当前筛选变化 —— 否则点一下数字就乱跳
 const years = countBy(all, (post) => [String(post.year)]).sort((a, b) => b.value.localeCompare(a.value));
 const categories = countBy(all, (post) => [post.category]).sort(
   (a, b) => b.count - a.count || a.value.localeCompare(b.value, 'zh-CN'),
+);
+const sets = countBy(all, post => post.series ? [post.series] : []).sort(
+  (a,b) => a.value.localeCompare(b.value, 'zh-CN', { numeric:true }),
 );
 const tags = countBy(all, (post) => post.tags).sort(
   (a, b) => b.count - a.count || a.value.localeCompare(b.value, 'zh-CN'),
@@ -74,17 +77,19 @@ const catHref = (value: string) =>
       type="search"
       name="q"
       value={state.q}
-      placeholder="筛选标题、摘要、标签…"
+      placeholder={sets.length ? '筛选标题、摘要、系列、标签…' : '筛选标题、摘要、标签…'}
       aria-label="关键词"
     />
     {/* 把其他条件一起带上，不然提交一次表单就把别的条件丢了 */}
     {state.year && <input type="hidden" name="year" value={state.year} />}
     {state.cat && <input type="hidden" name="cat" value={state.cat} />}
     {state.tag && <input type="hidden" name="tag" value={state.tag} />}
+    {state.series && <input type="hidden" name="series" value={state.series} />}
     <select class="explorer__sort" name="sort" aria-label="排序">
       <option value="new" selected={state.sort === 'new'}>最新的在前</option>
       <option value="old" selected={state.sort === 'old'}>最旧的在前</option>
       <option value="title" selected={state.sort === 'title'}>按标题</option>
+      {sets.length > 0 && <option value="volume" selected={state.sort === 'volume'}>按系列卷号</option>}
     </select>
     <button type="submit" class="explorer__submit" data-explorer-submit>筛选</button>
   </form>
@@ -127,6 +132,16 @@ const catHref = (value: string) =>
     }
   </div>
 
+  {sets.length > 0 && <div class="explorer__group" role="group" aria-label="系列">
+    <span class="explorer__label">系列</span>
+    <a class="chip" href={queryFor({ series: '', sort: state.sort === 'volume' ? '' : state.sort })}
+      data-chip="series" data-value="" data-active={!state.series || undefined}>全部</a>
+    {sets.map(item => (
+      <a class="chip" href={queryFor({series:item.value,sort:''})} data-chip="series" data-value={item.value}
+        data-active={state.series === item.value || undefined}>{item.value}<span>{item.count}</span></a>
+    ))}
+  </div>}
+
   <div class="explorer__group" role="group" aria-label="标签">
     <span class="explorer__label">标签</span>
     <a class="chip" href={tagHref('')} data-chip="tag" data-value="" data-active={!state.tag || undefined}>全部</a>
@@ -156,7 +171,7 @@ const catHref = (value: string) =>
         <li>
           <a class="post-list__link" href={post.url}>
             <time class="post-list__date" datetime={post.date}>{post.date}</time>
-            <span class="post-list__title">{post.title}</span>
+            <span class="post-list__title">{post.title}{post.series && <small>{post.series} · 第 {post.volume} 卷</small>}</span>
             <span class="post-list__meta">{post.category}</span>
             {post.description && <p class="post-list__desc">{post.description}</p>}
           </a>

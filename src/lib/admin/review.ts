@@ -2,7 +2,7 @@ import { FIELD_NAMES, type RecoveryFields } from './autosave';
 import { compareText, type ComparisonLine } from './compare';
 
 const labels = {
-  title: '标题', date: '日期', category: '分类', tags: '标签', description: '摘要',
+  title: '标题', date: '日期', category: '分类', series: '系列', volume: '卷号', tags: '标签', description: '摘要',
   hero: '头图', heroFocus: '头图焦点', publishAt: '预约时间', visibility: '可见性', fileName: '文件名',
 };
 const visibility = new Map([['public','公开'],['unlisted','仅链接可见'],['private','私密']]);

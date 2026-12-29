@@ -27,14 +27,20 @@ function record(overrides: Partial<RecoveryRecord> = {}): RecoveryRecord {
 describe('浏览器恢复记录', () => {
   it('只接受允许恢复的字段，保留空值和定时值', () => {
     const raw = JSON.stringify({ ...record(), fields: {
-      title: '', date: '2026-12-28', category: '随笔', tags: 'a,b', description: '摘要',
+      title: '', date: '2026-12-28', category: '随笔', series: '雨夜', volume: '2', tags: 'a,b', description: '摘要',
       hero: '/a.jpg', heroFocus: '0', body: '正文', publishAt: '2026-12-28T10:30',
       visibility: 'private', fileName: 'new-post',
       revision: 'bad', draft: 'on', id: 'bad', recoveryToken: 'bad', publishMode: 'publish',
     } });
     const parsed = parseRecord(raw, now)!;
     expect(Object.keys(parsed.fields)).toEqual([...FIELD_NAMES]);
-    expect(parsed.fields).toMatchObject({ title: '', heroFocus: '0', publishAt: '2026-12-28T10:30', visibility: 'private', fileName: 'new-post' });
+    expect(parsed.fields).toMatchObject({ title: '', series: '雨夜', volume: '2', heroFocus: '0', publishAt: '2026-12-28T10:30', visibility: 'private', fileName: 'new-post' });
+  });
+
+  it('历史备份不伪造新加的系列与卷号', () => {
+    const older = parseRecord(JSON.stringify(record()),now);
+    expect(older?.fields).not.toHaveProperty('series');
+    expect(older?.fields).not.toHaveProperty('volume');
   });
 
   it('每个标签独立保存，隔离账号和文章', () => {

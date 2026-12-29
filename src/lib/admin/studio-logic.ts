@@ -15,7 +15,7 @@ export const commands = {
 } as const;
 
 export type StudioCommand = keyof typeof commands;
-export interface PublishedPost { id: string; title: string; url: string }
+export interface PublishedPost { id: string; title: string; url: string; series?: string; volume?: number }
 export function makeCommand(command: StudioCommand, selected: string, atLineStart: boolean) {
   const item = commands[command];
   const prefix = 'line' in item && item.line && !atLineStart ? '\n' : '';
@@ -36,7 +36,7 @@ export function findTrigger(text: string, cursor: number) {
 }
 export function searchPosts(posts: PublishedPost[], query: string) {
   const needle = query.trim().toLocaleLowerCase();
-  return posts.filter(p => p.id.toLocaleLowerCase().includes(needle) || p.title.toLocaleLowerCase().includes(needle)).slice(0, 12);
+  return posts.filter(p => [p.id, p.title, p.series].some(s => s?.toLocaleLowerCase().includes(needle))).slice(0, 12);
 }
 export function wikiLink(post: PublishedPost) {
   return '[[' + post.id.replace(/[\[\]|\n]/g, '') + '|' + post.title.replace(/[\[\]|\n]/g, '') + ']]';

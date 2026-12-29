@@ -1,0 +1,152 @@
+---
+import AdminNav from '../../components/AdminNav.astro';
+import Base from '../../layouts/Base.astro';
+import { loadLinkReport } from '../../lib/content/relations';
+import '../../styles/admin.css';
+import '../../styles/links.css';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+const params = Astro.url.searchParams;
+const edits = params.get('edition') === 'working';
+const { nodes, issues, editCount } = await loadLinkReport(edits);
+const query = (params.get('q') ?? '').trim().slice(0, 200);
+const byId = new Map(nodes.map(node => [node.id, node]));
+const selected = byId.get(params.get('id') ?? '') ?? nodes[0];
+const matches = nodes.filter(node => [node.title, node.id, node.category, node.series ?? ''].some(value =>
+  value.toLocaleLowerCase().includes(query.toLocaleLowerCase())));
+function pageNumber(key: string, count: number, size: number) {
+  const value = Number(params.get(key));
+  return Math.min(Math.max(Number.isSafeInteger(value) ? value : 1, 1), Math.max(1, Math.ceil(count / size)));
+}
+function link(changes: Record<string, string | number | undefined>) {
+  const next = new URLSearchParams(params);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined || value === '') next.delete(key);
+    else next.set(key, String(value));
+  }
+  return '/admin/links/' + (next.size ? '?' + next.toString() : '');
+}
+const focus = (id: string) => link({ id, incoming: undefined, outgoing: undefined });
+const edit = (id: string) => '/admin/posts/' + encodeURIComponent(id) + '/';
+const listPage = pageNumber('page', matches.length, 24);
+const listPages = Math.max(1, Math.ceil(matches.length / 24));
+const issuePage = pageNumber('issues', issues.length, 20);
+const issuePages = Math.max(1, Math.ceil(issues.length / 20));
+const resolve = (ids: string[]) => ids.map(id => byId.get(id)).filter((node): node is NonNullable<typeof node> => !!node);
+const incoming = resolve(selected?.incoming ?? []);
+const outgoing = resolve(selected?.outgoing ?? []);
+const sideSize = 6;
+const inPage = pageNumber('incoming', incoming.length, sideSize);
+const outPage = pageNumber('outgoing', outgoing.length, sideSize);
+const inVisible = incoming.slice((inPage - 1) * sideSize, inPage * sideSize);
+const outVisible = outgoing.slice((outPage - 1) * sideSize, outPage * sideSize);
+const rows = Math.max(inVisible.length, outVisible.length, 1);
+const y = (index: number, count: number) => (index + (rows - count) / 2 + .5) / rows * 100;
+---
+<Base title="站内链接" noindex>
+  <div class="admin wrap links-page">
+    <AdminNav />
+    <h1>站内链接</h1>
+    <p class="admin-note">查看文章之间的引用关系，定位需要修复的链接。</p>
+    {(editCount > 0 || edits) && <nav class="links-edition" aria-label="检查版本">
+      <a href={link({edition:undefined,issues:undefined})} aria-current={!edits?'page':undefined}>原文</a>
+      <a href={link({edition:'working',issues:undefined})} aria-current={edits?'page':undefined}>含独立改稿 · {editCount}</a>
+      {edits && <small>按最新改稿预检。此处只读，公开站仍使用原文。</small>}
+    </nav>}
+    <div class="links-stats">
+      <span><strong>{nodes.length}</strong> 篇文章</span>
+      <span><strong>{nodes.reduce((sum, node) => sum + node.outgoing.length, 0)}</strong> 条站内引用</span>
+      <span><strong>{issues.length}</strong> 个链接问题</span>
+    </div>
+    <section aria-labelledby="links-graph-title">
+      <h2 id="links-graph-title">文章关系</h2>
+      {selected ? (
+        <>
+          <div class="links-graph" style={`--rows:${rows}`}>
+            <svg class="links-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              {inVisible.map((_, i) => <path d={`M 25 ${y(i, inVisible.length)} C 38 ${y(i, inVisible.length)}, 38 50, 50 50`} />)}
+              {outVisible.map((_, i) => <path d={`M 50 50 C 62 50, 62 ${y(i, outVisible.length)}, 75 ${y(i, outVisible.length)}`} />)}
+            </svg>
+            <div class="links-side">
+              <h3>引用此文 <small>{incoming.length}</small></h3>
+              <div class="links-nodes">
+                {inVisible.map(node => <a class="links-node" href={focus(node.id)}>{node.title}</a>)}
+                {!inVisible.length && <p class="links-empty">暂无引用</p>}
+              </div>
+              {incoming.length > sideSize && <div class="links-pager">
+                {inPage > 1 && <a href={link({ incoming: inPage - 1 })}>上一页</a>}
+                <span>{inPage} / {Math.ceil(incoming.length / sideSize)}</span>
+                {inPage * sideSize < incoming.length && <a href={link({ incoming: inPage + 1 })}>下一页</a>}
+              </div>}
+            </div>
+            <div class="links-center">
+              <span>{selected.editing ? (selected.conflict ? '改稿待核对' : '独立改稿') : '当前文章'}</span>
+              <strong>{selected.title}</strong>
+              <a href={edit(selected.id)}>编辑文章</a>
+            </div>
+            <div class="links-side">
+              <h3>此文引用 <small>{outgoing.length}</small></h3>
+              <div class="links-nodes">
+                {outVisible.map(node => <a class="links-node" href={focus(node.id)}>{node.title}</a>)}
+                {!outVisible.length && <p class="links-empty">暂无引用</p>}
+              </div>
+              {outgoing.length > sideSize && <div class="links-pager">
+                {outPage > 1 && <a href={link({ outgoing: outPage - 1 })}>上一页</a>}
+                <span>{outPage} / {Math.ceil(outgoing.length / sideSize)}</span>
+                {outPage * sideSize < outgoing.length && <a href={link({ outgoing: outPage + 1 })}>下一页</a>}
+              </div>}
+            </div>
+          </div>
+          <p class="admin-note">选择任一关联文章可切换中心。每侧最多显示 {sideSize} 篇。</p>
+        </>
+      ) : <p class="links-empty">暂无文章。</p>}
+    </section>
+    <section aria-labelledby="links-list-title">
+      <h2 id="links-list-title">引用清单</h2>
+      <form class="links-search" method="get" action="/admin/links/">
+        {edits && <input type="hidden" name="edition" value="working" />}
+        <label for="links-query">搜索标题、ID、分类或系列</label>
+        <div><input id="links-query" name="q" value={query} placeholder="输入关键词" /><button type="submit">搜索</button>
+          {query && <a href={link({q:undefined,page:undefined})}>清除</a>}</div>
+      </form>
+      <p class="admin-note">找到 {matches.length} 篇文章</p>
+      <ul class="links-list">
+        {matches.slice((listPage - 1) * 24, listPage * 24).map(node => (
+          <li>
+            <div><a class="links-title" href={focus(node.id)}>{node.title}</a>
+              <small>{node.category} · {node.id}{node.series && ' · ' + node.series}{node.editing ? (node.conflict ? ' · 改稿待核对' : ' · 独立改稿') : !node.listed && ' · 未列出'}</small></div>
+            <span class="links-count">引用 {node.outgoing.length} · 被引 {node.incoming.length}</span>
+            <a href={edit(node.id)}>编辑</a>
+          </li>
+        ))}
+      </ul>
+      {!matches.length && <p class="links-empty">没有匹配的文章。</p>}
+      {listPages > 1 && <div class="links-pager">
+        {listPage > 1 && <a href={link({ page: listPage - 1 })}>上一页</a>}
+        <span>{listPage} / {listPages}</span>
+        {listPage < listPages && <a href={link({ page: listPage + 1 })}>下一页</a>}
+      </div>}
+    </section>
+    <section aria-labelledby="links-issues-title">
+      <h2 id="links-issues-title">问题链接</h2>
+      {issues.length ? (
+        <>
+          <ul class="links-list links-issues">
+            {issues.slice((issuePage - 1) * 20, issuePage * 20).map(issue => (
+              <li>
+                <div><strong>{issue.title}</strong><small>第 {issue.line} 行 · {issue.reason}</small>
+                  <code>{issue.target}</code></div>
+                <a href={edit(issue.id)}>编辑文章</a>
+              </li>
+            ))}
+          </ul>
+          {issuePages > 1 && <div class="links-pager">
+            {issuePage > 1 && <a href={link({ issues: issuePage - 1 })}>上一页</a>}
+            <span>{issuePage} / {issuePages}</span>
+            {issuePage < issuePages && <a href={link({ issues: issuePage + 1 })}>下一页</a>}
+          </div>}
+        </>
+      ) : <p class="links-empty">没有发现问题链接。</p>}
+    </section>
+  </div>
+</Base>

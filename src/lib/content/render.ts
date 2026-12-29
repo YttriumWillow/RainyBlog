@@ -8,6 +8,10 @@
  * 比较慢；进程活着的期间只需要创建一次。服务启动后可以调 warmupRenderer()
  * 提前建好，免得第一个访客等。
  */
+import { createHash } from 'node:crypto';
+import { linkCatalog, wikiCatalog } from './wiki';
+import { isListed } from './publication';
+import { loadPosts } from './posts';
 import { pathToFileURL } from 'node:url';
 import type { MarkdownHeading, MarkdownRenderer } from '@astrojs/markdown-remark';
 import { markdownProcessor, runtimeMarkdownOptions } from './markdown';
@@ -37,19 +41,26 @@ const MAX_CACHED = 200;
 /** 渲染一段 Markdown（后台预览也走这里，保证和文章页一模一样） */
 export async function renderMarkdown(
   body: string,
-  options: { fileURL?: URL; frontmatter?: Record<string, unknown> } = {},
+  options: { fileURL?: URL; frontmatter?: Record<string, unknown>; posts?: Post[] } = {},
 ): Promise<RenderedPost> {
-  const { code, metadata } = await (await getRenderer()).render(body, options);
+  const {fileURL,frontmatter} = options;
+  const catalog = body.includes('[[') ? linkCatalog((options.posts ?? await loadPosts())
+    .filter(post=>isListed(post.data)).map(post=>({id:post.id,title:post.data.title}))) : undefined;
+  const { code, metadata } = await (await getRenderer()).render(body, {
+    fileURL, frontmatter: catalog ? { ...frontmatter, [wikiCatalog]: catalog } : frontmatter,
+  });
   return { html: code, headings: metadata.headings };
 }
 
-export async function renderPost(post: Post): Promise<RenderedPost> {
-  const key = `${post.id}:${post.sourceHash ?? post.mtimeMs}:${post.size}`;
+export async function renderPost(post: Post, collection?: Post[]): Promise<RenderedPost> {
+  const posts = post.body.includes('[[') ? (collection ?? await loadPosts()).filter(p=>isListed(p.data)) : undefined;
+  const indexKey = posts ? createHash('sha256').update(JSON.stringify(posts.map(p=>[p.id,p.data.title]))).digest('hex') : '';
+  const key = `${post.id}:${post.sourceHash ?? post.mtimeMs}:${post.size}:${indexKey}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
   const rendered = await renderMarkdown(post.body, {
-    fileURL: pathToFileURL(post.filePath),
+    fileURL: pathToFileURL(post.filePath), posts,
     frontmatter: post.data as unknown as Record<string, unknown>,
   });
   cache.set(key, rendered);

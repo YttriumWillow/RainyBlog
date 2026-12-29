@@ -14,7 +14,7 @@
 .shelf-admin h3 { margin-top: 1rem; font-size: 1.15rem; overflow-wrap: anywhere; }
 .shelf-admin small, .shelf-admin [data-date], .sa-head p, .sa-guide { font-size: .82rem; color: var(--ink-2); }
 .shelf-admin .sa-guide { margin: 1rem 0 1.55rem; }
-.shelf-admin [data-date] { margin: .55rem 0; }
+.shelf-admin [data-date] { margin: .55rem 0; overflow-wrap: anywhere; }
 .shelf-admin :is(button, a, select):focus-visible { outline-offset: 1px; }
 .shelf-admin button:disabled { color: var(--ink-3); opacity: .5; cursor: default; }
 .shelf-admin button:enabled:not(.flat-book, .sa-save):hover,

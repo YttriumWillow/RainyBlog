@@ -44,6 +44,22 @@ describe('筛选', () => {
     expect(hit('随笔')).toEqual(['b']);
   });
 
+  it('系列可叠加分类和关键词，默认按卷号排列，显式修改后刷新不重置', () => {
+    const data = [
+      post({id:'first', series:'江南 #1', volume:1, date:'2023-06-01'}),
+      post({id:'last', series:'江南 #1', volume:12, category:'生活', date:'2025-06-01'}),
+      post({id:'second', series:'江南 #1', volume:2, date:'2024-06-01'}),
+      post({id:'apart', series:'江南 #10', volume:2}),
+    ];
+    const state = readState(new URLSearchParams({series:'江南 #1'}));
+    expect(filterPosts(data, state).map(p=>p.id)).toEqual(['first','second','last']);
+    expect(filterPosts(data, {...state,cat:'生活',q:'江南'}).map(p=>p.id)).toEqual(['last']);
+    expect(readState(new URLSearchParams(stateToQuery(state)))).toEqual(state);
+    const manual = {...state,sort:'new'};
+    expect(readState(new URLSearchParams(stateToQuery(manual)))).toEqual(manual);
+    expect(filterPosts(data, manual).map(p=>p.id)).toEqual(['last','second','first']);
+  });
+
   it('按日期排序', () => {
     const sort = (s: string) => filterPosts(posts, { q: '', year: '', cat: '', tag: '', sort: s }).map((p) => p.id);
     expect(sort('new')).toEqual(['a', 'b', 'c']);

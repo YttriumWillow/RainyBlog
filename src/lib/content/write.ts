@@ -108,6 +108,8 @@ export function serializePost(
     category: data.category,
     tags: data.tags,
   };
+  if (data.series) frontmatter.series = data.series;
+  if (data.volume !== undefined) frontmatter.volume = data.volume;
   if (data.description) frontmatter.description = data.description;
   if (data.hero) {
     frontmatter.hero = data.hero;

@@ -187,6 +187,7 @@ export function resolveBookVisual(input: {
   override?: ShelfBookConfig;
   binding?: Binding;
   category?: string;
+  series?: string;
   hero?: string;
   heroFocus?: number;
   featured?: boolean;
@@ -194,7 +195,8 @@ export function resolveBookVisual(input: {
   cover?: BookCover;
 }): ResolvedBookVisual {
   const { id, title, words, indexInBay, bayLength, override, placement } = input;
-  const hash = bookSeed(id, input.binding);
+  const series = input.series?.trim();
+  const hash = bookSeed(series ? 'series:' + series : id, input.binding);
   const rule = ruleFor(input.binding, input.category ?? '');
   const locked = override?.locked;
 
@@ -205,7 +207,7 @@ export function resolveBookVisual(input: {
     tilt = 'flat';
   } else if (placement?.lean || placement?.pose === 'lean') {
     tilt = indexInBay === 0 && bayLength > 1 ? 'right' : 'left';
-  } else if (placement?.lean === false || placement?.pose === 'upright') {
+  } else if (series || placement?.lean === false || placement?.pose === 'upright') {
     tilt = 'none';
   } else if (bayLength >= 3 && indexInBay === bayLength - 2) {
     tilt = 'right';
@@ -223,6 +225,9 @@ export function resolveBookVisual(input: {
   } else if (typeof placement?.height === 'number' && Number.isFinite(placement.height)) {
     heightPct = Math.max(59, Math.min(92, placement.height * 100));
     heightKind = heightPct < 76 ? 'short' : heightPct < 86 ? 'medium' : 'tall';
+  } else if (series) {
+    heightKind = 'tall';
+    heightPct = 88;
   } else {
     const cycle: BookHeight[] = ['tall', 'medium', 'tall', 'short', 'medium'];
     // Give the default right lean a tall upright support at the end of the stack.
@@ -249,7 +254,7 @@ export function resolveBookVisual(input: {
   const papers: BookTone[] = ['xuan', 'xuan', 'zhe', 'xuan', 'dai', 'zhe', 'xuan', 'yanzhi'];
   const tone = locked?.tone ?? override?.tone ?? rule.tone ?? papers[hash % papers.length];
   const trim = locked?.trim ?? override?.trim ?? (placement?.band !== undefined
-    ? (placement.band ? 'lines' : 'plain') : rule.trim ?? (hash % 3 !== 1 ? 'lines' : 'plain'));
+    ? (placement.band ? 'lines' : 'plain') : rule.trim ?? (series || hash % 3 !== 1 ? 'lines' : 'plain'));
   if (locked) {
     heightPct = locked.heightPct;
     widthUnits = locked.widthUnits;

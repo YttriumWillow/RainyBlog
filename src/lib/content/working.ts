@@ -169,14 +169,14 @@ export async function applyScheduledEdits(now = Date.now()) {
 }
 
 export async function workingStates() {
-  const states = new Map<string, { data: PostData; conflict: boolean; revision: string }>();
+  const states = new Map<string, { data: PostData; body: string; conflict: boolean; revision: string }>();
   const names = await readdir(workingDir()).catch(() => [] as string[]);
   for (const name of names) {
     if (!name.endsWith('.json')) continue;
     const id = name.slice(0, -5);
     try {
       const { work, conflict, revision } = await readEditor(id);
-      if (work) states.set(id, { data: work.data, conflict, revision });
+      if (work) states.set(id, { data: work.data, body: work.body, conflict, revision });
     } catch { /* scanPosts 已汇总损坏的改稿 */ }
   }
   return states;

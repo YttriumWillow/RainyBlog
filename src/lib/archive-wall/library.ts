@@ -5,6 +5,7 @@ import {
   BOARD_THICKNESS, TIER_HEIGHT, layoutBayItems, layoutShelfBays, splitBays,
   type BayLayout, type Fitting, type SceneryCell,
 } from './path';
+import { collateSeries, numberSeries, type SeriesNumber } from '../series';
 import type { Binding } from './binding';
 import type { BookPlacement } from '../shelf/types';
 import { spineType } from './lettering';
@@ -15,6 +16,8 @@ export interface ShelfEntry {
   category: string;
   date: string;
   words: number;
+  series?: string;
+  volume?: number;
   placement?: BookPlacement;
   hero?: string;
   heroFocus?: number;
@@ -37,8 +40,33 @@ function ranked<T>(items: T[], ids: string[], id: (item: T) => string) {
 
 const accentObjects: DecorKind[] = ['plant', 'mug', 'headphones', 'camera', 'speaker', 'lamp'];
 
+/** 尽量让短丛书同格摆放。超长系列仍按格容量平分。 */
+function splitCollection(entries: ShelfEntry[], numbers: Map<string,SeriesNumber>, limit=5) {
+  if (!entries.some(entry=>entry.series)) return splitBays(entries,limit);
+  const parts: ShelfEntry[][] = [];
+  for (let from=0; from<entries.length;) {
+    const left = entries.length-from;
+    const count = Math.ceil(left/limit);
+    const ideal = Math.ceil(left/count);
+    let cut = from + ideal;
+    if (count>1) {
+      let error = Infinity;
+      for (let size=Math.max(1,left-(count-1)*limit); size<=limit; size++) {
+        const index=from+size;
+        const a=numbers.get(entries[index-1].id);
+        const cost=Math.abs(ideal-size) + (a && a.name===entries[index]?.series && a.count<=limit ? limit : 0);
+        if (cost<error) { error=cost;cut=index; }
+      }
+    }
+    parts.push(entries.slice(from,cut));
+    from=cut;
+  }
+  return parts;
+}
+
 /** 首页、管理页和预览只用这一份陈列。先分类再套用顺序，绝不借移动位置改文章。 */
 export function arrangeLibrary(source: ShelfSource, config: ShelfDisplayConfig) {
+  const numbers = numberSeries(source.entries);
   const groups = new Map<string, ShelfEntry[]>();
   for (const entry of source.entries) {
     if (!groups.has(entry.category)) groups.set(entry.category, []);
@@ -63,7 +91,8 @@ export function arrangeLibrary(source: ShelfSource, config: ShelfDisplayConfig) 
     if (sort === 'title') entries.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN', { numeric: true }));
     if (sort === 'words') entries.sort((a, b) => b.words - a.words);
     if (sort === 'date') entries.sort((a, b) => b.date.localeCompare(a.date));
-    const parts = splitBays(entries, source.binding?.density);
+    const ordered = sort || manual?.length ? entries : collateSeries(entries,numbers);
+    const parts = splitCollection(ordered, numbers, source.binding?.density);
     return parts.map((items, part) => {
       const bayKey = makeBayKey(category, part);
       const bayIndex = index++;
@@ -72,7 +101,7 @@ export function arrangeLibrary(source: ShelfSource, config: ShelfDisplayConfig) 
           ...entry, indexInBay: i, bayIndex, bayLength: items.length,
           binding: source.binding, override: Object.hasOwn(config.books, entry.id) ? config.books[entry.id] : undefined,
         });
-        return { entry, visual };
+        return { entry, visual, series: numbers.get(entry.id) };
       });
       const fitted = decorations.get(bayKey) ?? [];
       const decor = source.binding?.decor ?? 'mixed';
@@ -92,7 +121,7 @@ export function arrangeLibrary(source: ShelfSource, config: ShelfDisplayConfig) 
 
 export type ShelfBay = ReturnType<typeof arrangeLibrary>['bays'][number];
 export type ShelfItems = ShelfBay['layout'];
-export type BookLabel = { id: string; title: string; tone: BookTone; band: boolean; diamond?: boolean; featured?: boolean; cover?: BookCover };
+export type BookLabel = { id: string; title: string; tone: BookTone; band: boolean; series?: SeriesNumber; diamond?: boolean; featured?: boolean; cover?: BookCover };
 export type SceneBay = BayLayout & ShelfItems & {
   category: string;
   labels: BookLabel[];
@@ -108,7 +137,8 @@ export function makeScene(shelf: ShelfBay[]): SceneModel {
     scenery: plan.scenery,
     bays: plan.bays.map((bay, i) => ({
       ...bay, ...shelf[i].layout, category: shelf[i].category,
-      labels: shelf[i].volumes.map(({ entry, visual }) => ({
+      labels: shelf[i].volumes.map(({ entry, visual, series }) => ({
+        series,
         id: entry.id, title: entry.title, tone: visual.tone, band: visual.band, cover: visual.cover,
         diamond: visual.trim === 'diamond' || undefined, featured: visual.featured || undefined,
       })),
@@ -125,12 +155,12 @@ export function fittingStyle(item: Fitting, layout: ShelfItems) {
   return `left:${100 * item.x / (layout.width - BOARD_THICKNESS)}%;width:${100 * item.width / (layout.width - BOARD_THICKNESS)}%;height:${100 * item.height / (TIER_HEIGHT - BOARD_THICKNESS)}%`;
 }
 
-export function flatSpine(book: ShelfItems['books'][number], layout: ShelfItems, title: string, band: boolean) {
+export function flatSpine(book: ShelfItems['books'][number], layout: ShelfItems, title: string, band: boolean, series?: SeriesNumber) {
   const angle = Math.abs(book.angle) * Math.PI / 180;
   const y = (book.height * Math.cos(angle) + book.widthUnits * Math.sin(angle) - book.height) / 2;
   const x = book.x + (book.width - book.widthUnits) / 2;
   const style = fittingStyle({ ...book, x, width: book.widthUnits }, layout);
-  const { columns, run, font } = spineType(title, book.widthUnits, book.height, band, book.tilt === 'flat');
+  const { columns, run, font } = spineType(title, book.widthUnits, book.height, band, book.tilt === 'flat', !!series);
   const unit = 100 / (layout.width - BOARD_THICKNESS);
   return {
     columns,

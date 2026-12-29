@@ -14,6 +14,8 @@ export interface PostEntry {
   date: string;
   year: number;
   category: string;
+  series?: string;
+  volume?: number;
   tags: string[];
   description: string;
   words: number;
@@ -28,7 +30,8 @@ export interface ExplorerState {
   cat: string;
   /** 标签；空串表示不限 */
   tag: string;
-  /** new（默认）| old | title */
+  series?: string;
+  /** new（默认）| old | title | volume */
   sort: string;
 }
 
@@ -40,12 +43,14 @@ export const DEFAULT_STATE: ExplorerState = { q: '', year: '', cat: '', tag: '',
  */
 export function readState(params: URLSearchParams, defaults: Partial<ExplorerState> = {}): ExplorerState {
   const pick = (key: string, fallback = '') => params.get(key) ?? fallback;
+  const series = pick('series', defaults.series ?? '');
   return {
     q: pick('q', defaults.q ?? ''),
     year: pick('year', defaults.year ?? ''),
     cat: pick('cat', defaults.cat ?? ''),
     tag: pick('tag', defaults.tag ?? ''),
-    sort: pick('sort', defaults.sort ?? 'new') || 'new',
+    ...(series ? { series } : {}),
+    sort: pick('sort', defaults.sort ?? (series ? 'volume' : 'new')) || 'new',
   };
 }
 
@@ -56,7 +61,8 @@ export function stateToQuery(state: ExplorerState): string {
   if (state.year) params.set('year', state.year);
   if (state.cat) params.set('cat', state.cat);
   if (state.tag) params.set('tag', state.tag);
-  if (state.sort && state.sort !== 'new') params.set('sort', state.sort);
+  if (state.series) params.set('series', state.series);
+  if (state.sort && state.sort !== (state.series ? 'volume' : 'new')) params.set('sort', state.sort);
   const query = params.toString();
   return query ? '?' + query : '';
 }
@@ -73,9 +79,9 @@ export function filterPosts(posts: PostEntry[], state: ExplorerState): PostEntry
     if (year !== null && post.year !== year) return false;
     if (state.cat && post.category !== state.cat) return false;
     if (state.tag && !post.tags.includes(state.tag)) return false;
+    if (state.series && post.series !== state.series) return false;
     if (q) {
-      // 把四样东西拼成一段小写文本再找一次子串：比分别判断省事，也够快
-      const haystack = [post.title, post.description, post.tags.join(' '), post.category]
+      const haystack = [post.title, post.description, post.tags.join(' '), post.category, post.series]
         .join('\n')
         .toLowerCase();
       if (!haystack.includes(q)) return false;
@@ -86,6 +92,10 @@ export function filterPosts(posts: PostEntry[], state: ExplorerState): PostEntry
   const sorted = [...matched];
   if (state.sort === 'old') sorted.sort((a, b) => a.date.localeCompare(b.date));
   else if (state.sort === 'title') sorted.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+  else if (state.sort === 'volume') sorted.sort((a, b) =>
+    Number(!a.series) - Number(!b.series) ||
+    (a.series ?? '').localeCompare(b.series ?? '', 'zh-CN', { numeric: true }) ||
+    (a.volume ?? 0) - (b.volume ?? 0) || b.date.localeCompare(a.date));
   else sorted.sort((a, b) => b.date.localeCompare(a.date));
   return sorted;
 }

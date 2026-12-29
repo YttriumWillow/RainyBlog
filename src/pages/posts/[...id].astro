@@ -2,6 +2,8 @@
 import 'katex/dist/katex.min.css';
 import '../../styles/markdown.css';
 import Icon from '../../components/Icon.astro';
+import { connections } from '../../lib/content/relations';
+import ReadingConnections from '../../components/ReadingConnections.astro';
 import Toc from '../../components/Toc.astro';
 import Base from '../../layouts/Base.astro';
 import { adminEnabled, readSession } from '../../lib/auth/guard';
@@ -35,12 +37,13 @@ if (!post) {
 }
 
 // 正文在这里渲染（请求时），和 Astro 构建时用的是同一套管线
-const { html, headings } = await renderPost(post);
+const all = await getPublishedPosts();
+const { html, headings } = await renderPost(post, all);
+const links = connections(post,all);
 const words = countWords(post.body);
 const minutes = readingMinutes(words);
 
 // 上下篇文章：列表按时间倒序，所以 index - 1 更新、index + 1 更旧
-const all = await getPublishedPosts();
 const index = all.findIndex((p) => p.id === post.id);
 const newer = index >= 0 ? all[index - 1] : undefined;
 const older = index >= 0 ? all[index + 1] : undefined;
@@ -58,7 +61,7 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
   publishedTime={post.data.publishedAt ?? post.data.date}
 >
   <div class="article-shell wrap">
-    <article class="article">
+    <article class="article" data-reader-id={listed ? post.id : undefined}>
       <div class="article-actions" data-article-actions>
         <a class="article__back" href={listed ? `/?book=${encodeURIComponent(post.id)}` : '/'}>
           <Icon name="arrow-left" /> 回到书架
@@ -81,7 +84,11 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
             <a class="article__cat-badge" href={categoryUrl(post.data.category)} data-astro-reload>
               {post.data.category}
             </a>
-            <span class="eyebrow">文章</span>
+            {links.series.length ? (
+              <a class="eyebrow series-badge" href="#series-contents" title={post.data.series}>
+                <span>{post.data.series}</span> · 第 {links.series.find(v => v.post.id === post.id)?.number} 卷
+              </a>
+            ) : <span class="eyebrow">文章</span>}
           </div>
           <h1 class="article__title">{post.data.title}</h1>
           <div class="article__meta">
@@ -91,6 +98,7 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
             <span>{words} 字</span>
             <span class="dot"></span>
             <span>约 {minutes} 分钟读完</span>
+            {listed && <button type="button" class="reader-resume" data-resume hidden></button>}
           </div>
           {post.data.description && <p class="article__desc">{post.data.description}</p>}
         </div>
@@ -99,6 +107,13 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
       {/* set:html：把渲染好的 HTML 原样放进这个 div（内容是我们自己渲染的，安全） */}
       <div class="prose" set:html={html} />
 
+      {listed && (
+        <div class="reader-controls" data-reader-controls hidden>
+          <span data-reader-status></span>
+          <button type="button" data-finish>标为已读</button>
+          <button type="button" data-forget hidden>清除记录</button>
+        </div>
+      )}
       <footer class="article__footer">
         {
           post.data.tags.length > 0 && (
@@ -111,6 +126,7 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
             </div>
           )
         }
+        <ReadingConnections post={post} {...links} />
         {
           (newer || older) && (
             <nav class="pager" aria-label="上下篇文章">
@@ -137,6 +153,22 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
 </Base>
 
 <style>
+  .article__kicker { overflow-wrap: anywhere; }
+  .series-badge { min-width: 0; max-width: 100%; white-space: nowrap; text-transform: none; }
+  .series-badge span { min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+  .reader-resume, .reader-controls button { color: var(--accent-ink); cursor: pointer; }
+  .reader-resume::before {
+    content: ''; display: inline-block; width: .56rem; height: .82rem; margin-inline-end: .4rem;
+    vertical-align: -.09rem; background: currentColor; clip-path: polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);
+  }
+  .reader-controls:not([hidden]) {
+    display: flex; align-items: center; flex-wrap: wrap; gap: .2rem 1rem;
+    margin-top: 2rem; color: var(--ink-2); font: .82rem/1.6 var(--font-sans);
+  }
+  .reader-controls span { margin-right: auto; }
+  .reader-controls button { min-height: 2.5rem; }
+  .reader-controls [data-forget] { color: var(--ink-2); }
+  .reader-resume:hover, .reader-controls button:hover { text-decoration: underline; text-underline-offset: .25em; }
   .article-actions { display: flex; align-items: center; gap: clamp(.65rem, 3vw, 1.25rem); position: relative; }
   .article-actions .article__back { margin-right: auto; }
   [data-share]:not([hidden]), [data-edit] {
@@ -149,6 +181,7 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
 
 <script>
   import '../../scripts/markdown-code.js';
+  import '../../lib/reader';
   import { onPage } from '../../lib/page';
   onPage('[data-article-actions]', (root, signal) => {
     const button = root.querySelector<HTMLButtonElement>('[data-share]')!;

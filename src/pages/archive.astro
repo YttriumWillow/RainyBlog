@@ -4,14 +4,15 @@ import Base from '../layouts/Base.astro';
 import { getPublishedPosts } from '../lib/posts';
 
 const posts = await getPublishedPosts();
+const filters = posts.some(p => p.data.series) ? '年份、分类、系列、标签和关键词' : '年份、分类、标签和关键词';
 ---
 
-<Base title="归档" description="全部文章，可以按年份、分类、标签和关键词筛选。">
+<Base title="归档" description={`全部文章，可以按${filters}筛选。`}>
   <div class="wrap">
     <PostExplorer
       eyebrow="全部文章"
       title="归档"
-      description={`共 ${posts.length} 篇。可以按年份、分类、标签和关键词筛选。`}
+      description={`共 ${posts.length} 篇。可以按${filters}筛选。`}
     />
   </div>
 </Base>

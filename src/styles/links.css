@@ -1,0 +1,128 @@
+.links-page section {
+  margin-block: 2.2rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1rem;
+}
+.links-page h2 { font-size: 1.3rem; margin: 0 0 1rem; }
+.links-edition { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: .85rem; }
+.links-edition a { font-size: .9rem; text-decoration: none; }
+.links-edition a[aria-current] { color: var(--accent-ink); text-decoration: underline; }
+.links-edition small { color: var(--ink-2); }
+.links-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.5rem;
+  color: var(--ink-2);
+  border-block: 1px solid var(--rule-soft);
+  padding: .8rem 0;
+}
+.links-stats strong { font: 600 1.15rem var(--font-code); color: var(--ink); }
+.links-graph {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .82fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  padding: .8rem;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+}
+.links-edges {
+  position: absolute;
+  top: 3.8rem;
+  bottom: 3.8rem;
+  left: .8rem;
+  width: calc(100% - 1.6rem);
+  height: calc(100% - 7.6rem);
+  pointer-events: none;
+  overflow: visible;
+}
+.links-edges path { fill: none; stroke: var(--rule); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.links-side { position: relative; min-width: 0; }
+.links-side h3 {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  height: 2.2rem;
+  margin: 0;
+  font-size: .9rem;
+  color: var(--ink-2);
+}
+.links-side h3 small { color: var(--ink-3); font: .8rem var(--font-code); }
+.links-nodes {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: calc(var(--rows) * 3.5rem);
+}
+.links-node {
+  display: flex;
+  align-items: center;
+  flex: 0 0 3.1rem;
+  margin: .2rem 0;
+  padding: .35rem .65rem;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: .88rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+.links-node:hover, .links-node:focus-visible { border-color: var(--accent); color: var(--accent-ink); }
+.links-center {
+  position: relative;
+  display: grid;
+  gap: .4rem;
+  padding: .9rem .65rem;
+  border: 1px solid var(--accent);
+  background: var(--paper);
+  text-align: center;
+  min-width: 0;
+}
+.links-center span, .links-center a { font-size: .8rem; }
+.links-center span { color: var(--ink-2); }
+.links-center a, .links-page section a:not(.links-node) { color: var(--accent-ink); }
+.links-side .links-pager { min-height: 2.2rem; margin: 0; }
+.links-empty { color: var(--ink-2); font-size: .9rem; }
+.links-search { display: grid; gap: .4rem; }
+.links-search label { font-size: .85rem; color: var(--ink-2); }
+.links-search > div { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.links-search input {
+  min-width: 0;
+  flex: 1 1 12rem;
+  padding: .55rem .7rem;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+}
+.links-search button {
+  padding: .55rem .9rem;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  cursor: pointer;
+}
+.links-list { padding: 0; margin: 0; list-style: none; }
+.links-list li {
+  display: flex;
+  align-items: center;
+  gap: .75rem 1.1rem;
+  padding: .85rem 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.links-list li > div { flex: 1; min-width: 0; }
+.links-list small, .links-issues code { display: block; color: var(--ink-2); font-size: .8rem; margin-top: .2rem; }
+.links-title { font-weight: 600; }
+.links-count { font-size: .8rem; color: var(--ink-2); }
+.links-list li > a { font-size: .85rem; white-space: nowrap; }
+.links-pager { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; font-size: .8rem; color: var(--ink-2); }
+.links-page :is(a, button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 42rem) {
+  .links-graph { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .7rem; }
+  .links-center { grid-column: 1 / -1; grid-row: 1; }
+  .links-edges { display: none; }
+  .links-node { font-size: .8rem; padding-inline: .4rem; }
+  .links-list li { flex-wrap: wrap; }
+  .links-count { flex-basis: 100%; order: 2; }
+}

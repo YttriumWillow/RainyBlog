@@ -5,7 +5,7 @@ import { countWords } from '../content/reading';
 import { BOARD_THICKNESS, TIER_HEIGHT } from '../archive-wall/path';
 import { previewSrc } from '../images';
 
-interface ProofData { postId?: string; source: ShelfSource; config: ShelfDisplayConfig }
+interface ProofData { postId?: string; source: ShelfSource; config: ShelfDisplayConfig; featured: boolean }
 
 function mount(root: HTMLDetailsElement) {
   const form = root.closest<HTMLFormElement>('[data-post-form]');
@@ -31,13 +31,13 @@ function mount(root: HTMLDetailsElement) {
     const old = data.source.entries.find(e => e.id === data.postId);
     const entry = {
       ...(old ?? {}), id, title, category, words, date: value('date') || old?.date || '',
-      featured: !!old?.featured || value('tags').split(/[,，]/).some(tag => tag.trim() === '精选'),
+      series: value('series').trim() || undefined, volume: Number(value('volume')) || undefined,
+      featured: data.featured || value('tags').split(/[,，]/).some(tag => tag.trim() === '精选'),
       hero: value('hero').trim(), heroFocus: Number(value('heroFocus') || 50)
     };
     const entries = data.source.entries.filter(e => e.id !== data.postId && e.id !== id);
-    const oldIndex = data.source.entries.findIndex(e => e.id === data.postId);
-    const insertion = oldIndex >= 0 ? Math.min(oldIndex, entries.length)
-      : entries.findIndex(e => e.date < entry.date);
+    const insertion = entries.findIndex(e => e.date < entry.date ||
+      (e.date === entry.date && e.id.localeCompare(id) > 0));
     entries.splice(insertion < 0 ? entries.length : insertion, 0, entry);
     const source: ShelfSource = { ...data.source, entries };
     const volume = arrangeLibrary(source, data.config).bays.flatMap(b => b.volumes).find(v => v.entry.id === id);
@@ -51,9 +51,9 @@ function mount(root: HTMLDetailsElement) {
     cover.dataset.tone = spine.dataset.tone = visual.tone;
     cover.replaceChildren(coverInk(title, id, BOOK_DEPTH, height));
     spine.style.aspectRatio = visual.widthUnits + ' / ' + height;
-    spine.replaceChildren(spineInk(title, visual.widthUnits, height, visual.band, false, visual.trim === 'diamond'));
+    spine.replaceChildren(spineInk(title, visual.widthUnits, height, visual.band, false, visual.trim === 'diamond',volume.series));
     const locked = !!data.config.books[id]?.locked;
-    status.textContent = (locked ? '已锁定装帧' : '自动装帧规则') + (visual.cover ? ' · 图片封面' : ' · 线稿封面') + ' · ' + words + ' 字'
+    status.textContent = (volume.series ? volume.series.name + ' · 第 ' + volume.series.number + ' 卷 · ' : '') + (locked ? '已锁定装帧' : '自动装帧规则') + (visual.cover ? ' · 图片封面' : ' · 线稿封面') + ' · ' + words + ' 字'
       + (data.postId || value('fileName').trim() ? '' : ' · 新文章的最终文件名可能影响样张');
     if (visual.cover) {
       const image = new Image();
@@ -75,7 +75,7 @@ function mount(root: HTMLDetailsElement) {
     }
     void loadSpineFont([title]).then(() => {
       if (ticket !== revision || !root.open) return;
-      spine.replaceChildren(spineInk(title, visual.widthUnits, height, visual.band, false, visual.trim === 'diamond'));
+      spine.replaceChildren(spineInk(title, visual.widthUnits, height, visual.band, false, visual.trim === 'diamond',volume.series));
     });
   }
   function queue() {

@@ -135,7 +135,7 @@ function mountStudio(root: HTMLElement) {
       }));
     } else {
       choices = searchPosts(posts ?? [], trigger.query).map(post => ({
-        label: post.title + ' · ' + post.id,
+        label: [post.title, post.series && post.series + ' 第' + post.volume + '卷', post.id].filter(Boolean).join(' · '),
         run: () => { replace(trigger.from, cursor, wikiLink(post)); closeMenu(); }
       }));
     }

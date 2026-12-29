@@ -29,6 +29,7 @@ export async function loadLibrary(posts: Post[]) {
       const src = typeof extraFrontmatter?.cover === 'string' ? extraFrontmatter.cover.trim() : '';
       return {
         id, title: data.title, category: data.category, date: formatDate(data.date),
+        series: data.series, volume: data.volume,
         words: countWords(body), placement, hero: data.hero, heroFocus: data.heroFocus,
         featured: extraFrontmatter?.featured === true || data.tags.includes('精选'),
         cover: isImageSource(src) ? { src } : undefined,

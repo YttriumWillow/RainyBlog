@@ -204,6 +204,7 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
   let center = cameraOnPath(bays, 0);
   let selected: string | null = null, hovered: string | null = null;
   let marked: string | null = null;
+  let records: ReadonlyMap<string, { percent: number }> = new Map();
   let inside = false, last = 0, raf = 0, disposed = false;
   let hitDirty = true, aimed: Hit | null = null;
   let visible: ReturnType<typeof buildRow>[] = [];
@@ -399,7 +400,8 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
       const printed = showJacket(n, pull);
       // 有自选封面时先保留装帧线，只有加载失败才退回山水图。
       const useFrame = !!(n.artwork && jacket && (!jacket.complete || jacket.naturalWidth));
-      n.cover(pull, marked === n.id, useFrame);
+      const percent = records.get(n.id)?.percent ?? 0;
+      n.cover(pull, marked === n.id || percent > 0 && percent < 100, useFrame, percent === 100);
       jacketVisible ||= printed;
       inspection = Math.max(inspection, turn);
     }
@@ -456,6 +458,10 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
         reader.hud.removeAttribute('data-reading');
       }
       refreshPointer();
+    },
+    reading(value: typeof records) {
+      records = value;
+      request();
     },
     preview(id: string, updated?: SceneModel) {
       if (updated) {

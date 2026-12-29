@@ -1,5 +1,5 @@
 /** 浏览器本地恢复记录。每个打开的表单独立保存，避免标签页互相覆盖。 */
-export const FIELD_NAMES = ['title', 'date', 'category', 'tags', 'description', 'hero', 'heroFocus', 'body', 'publishAt', 'visibility', 'fileName'] as const;
+export const FIELD_NAMES = ['title', 'date', 'category', 'series', 'volume', 'tags', 'description', 'hero', 'heroFocus', 'body', 'publishAt', 'visibility', 'fileName'] as const;
 export type RecoveryFields = Partial<Record<(typeof FIELD_NAMES)[number], string>>;
 export interface RecoveryRecord {
   version: 1;

@@ -3,6 +3,7 @@ import {
 } from './display';
 import { arrangeLibrary, fittingStyle, flatSpine, flatStyle, makeScene, type ShelfBay, type ShelfSource } from './library';
 import type { mountScene } from './scene3d';
+import { seriesPath } from '../series';
 import { followRules, pinBinding } from './binding';
 import { coverPicker } from './cover-picker';
 import { loadSpineFont } from './lettering';
@@ -226,10 +227,10 @@ function mountShelfAdmin(container: HTMLElement) {
       end.style.cssText = fittingStyle(fitting, layout);
       preview.append(end);
     }
-    volumes.forEach(({ entry, visual }, j) => {
+    volumes.forEach(({ entry, visual, series }, j) => {
       const b = button('', () => selectSpine(entry.id));
       b.className = 'flat-book';
-      const { style, columns } = flatSpine(layout.books[j], layout, entry.title, visual.band);
+      const { style, columns } = flatSpine(layout.books[j], layout, entry.title, visual.band, series);
       b.style.cssText = style;
       b.setAttribute('aria-pressed', String(entry.id === active.id));
       b.title = entry.title;
@@ -243,6 +244,19 @@ function mountShelfAdmin(container: HTMLElement) {
         const spine = document.createElement('span');
         spine.textContent = column;
         b.append(spine);
+      }
+      if (series) {
+        b.dataset.seriesName = series.name;
+        const mark = document.createElement('i');
+        mark.className = 'set-imprint'; mark.setAttribute('aria-hidden','true');
+        const label = document.createElement('b');
+        label.textContent = String(series.number).padStart(2,'0');
+        const ns = 'http://www.w3.org/2000/svg';
+        const line = document.createElementNS(ns,'svg'), path = document.createElementNS(ns,'path');
+        line.setAttribute('viewBox','0 0 100 12');
+        line.setAttribute('preserveAspectRatio','none');
+        path.setAttribute('d',seriesPath(series.index));
+        line.append(path); mark.append(label,line); b.append(mark);
       }
       makeDraggable(b, entry.id);
       preview.append(b);
@@ -361,6 +375,7 @@ function mountShelfAdmin(container: HTMLElement) {
     get('[data-date]').textContent = `${active.category} · ${active.date} · ${active.words} 字`;
     get<HTMLAnchorElement>('[data-edit]').href = `/admin/posts/${encodeURIComponent(active.id)}/`;
     get<HTMLAnchorElement>('[data-locate]').href = `/?book=${encodeURIComponent(active.id)}`;
+    if (volume.series) get('[data-date]').textContent += ' · ' + volume.series.name + ' 第 ' + volume.series.number + ' 卷';
     const override = state.books[active.id] ?? {};
     covers.render(active.id, active.title, current.layout.books[current.volumes.indexOf(volume)].height,
       volume.visual.tone, volume.visual.cover, Boolean(override.cover));
@@ -445,7 +460,7 @@ function mountShelfAdmin(container: HTMLElement) {
     matches.hidden = !query;
     if (!query) return;
     for (const entry of source.entries) {
-      if (![entry.title, entry.category, entry.id].join(' ').toLowerCase().includes(query)) continue;
+      if (![entry.title, entry.category, entry.series, entry.id].join(' ').toLowerCase().includes(query)) continue;
       const match = button(`${entry.category} · ${entry.title}`, () => {
         finder.value = '';
         matches.hidden = true;

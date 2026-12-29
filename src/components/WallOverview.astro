@@ -1,0 +1,46 @@
+---
+import Icon from './Icon.astro';
+import '../styles/wall-overview.css';
+interface Props { categories: string[]; count: number; bays: number }
+const { categories, count, bays } = Astro.props;
+---
+<dialog class="wall-overview" aria-labelledby="overview-title" data-wall-overview data-four-tiers={bays > 6 || undefined}>
+  <div class="overview-heading">
+    <div>
+      <h2 id="overview-title" tabindex="-1" autofocus>书墙总览</h2>
+      <span>{bays} 格 · {count} 册</span>
+    </div>
+    <div class="overview-tools">
+      <label>
+        <Icon name="search" />
+        <input type="search" placeholder="书名、系列、标签" aria-label="搜索整面书墙" data-wall-query autocomplete="off" />
+      </label>
+      <select data-wall-category aria-label="按分类定位">
+        <option value="">全部分类</option>
+        {categories.map(category => <option value={category}>{category}</option>)}
+      </select>
+      <button type="button" data-wall-random>随机抽取 <Icon name="arrow-right" /></button>
+    </div>
+    <button type="button" data-wall-close aria-label="关闭书墙总览" title="关闭 (Esc)">×</button>
+  </div>
+  <div class="overview-tabs" role="group" aria-label="阅读状态">
+    {Object.entries({ all:'全部', unread:'未读', reading:'在读', finished:'已读', recent:'最近阅读' }).map(([key,label])=>(
+      <button type="button" data-wall-state={key} aria-pressed={key === 'all' ? 'true' : 'false'}>{label}</button>
+    ))}
+    <span data-wall-status role="status"></span>
+  </div>
+  <div class="overview-body">
+    <div class="overview-scroll" tabindex="0" aria-label="各层书架">
+      <div class="overview-grid" data-wall-grid></div>
+    </div>
+    <aside class="overview-index" aria-label="书墙目录">
+      <h3 data-wall-label>书目</h3>
+      <div data-wall-list></div>
+    </aside>
+  </div>
+  <div class="overview-footer">
+    <button type="button" data-wall-last hidden><Icon name="target" /><span></span></button>
+    <span>记录仅存于本机</span>
+    <button type="button" data-wall-clear hidden>清除记录</button>
+  </div>
+</dialog>

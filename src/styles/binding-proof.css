@@ -1,5 +1,6 @@
 .binding-proof { border: var(--hair) solid var(--rule-soft); padding: .75rem 1rem; background: var(--paper-2); }
 .binding-proof summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
+.binding-proof p { overflow-wrap: anywhere; }
 .binding-proof p, .binding-proof a, .binding-proof-samples span { font-size: .82rem; color: var(--ink-3); }
 .binding-proof-samples { display: flex; flex-wrap: wrap; align-items: end; gap: 1.4rem; margin: 1rem 0; }
 .binding-proof-samples > div { display: grid; justify-items: center; gap: .4rem; }

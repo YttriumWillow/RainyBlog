@@ -7,6 +7,7 @@ import MarkdownStudio from './MarkdownStudio.astro';
 import PhotoBrowser from './PhotoBrowser.astro';
 import { readSession } from '../lib/auth/guard';
 import { digest } from '../lib/content/working';
+import { scanPosts } from '../lib/content/posts';
 import type { PostFormValues } from '../lib/admin/form';
 
 interface Props {
@@ -25,6 +26,8 @@ interface Props {
 const { action, values, errors, categories, mode, postId, revision = '', state, conflict } = Astro.props;
 const account = readSession(Astro.request)?.sub ?? '';
 const recoveryKey = digest(JSON.stringify([Astro.url.host, account, postId ?? null]));
+const { posts } = await scanPosts();
+const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is string => Boolean(s)))].sort((a,b) => a.localeCompare(b,'zh-CN'));
 ---
 
 {/* 没有 JS 也能用：这就是一个普通的表单，POST 到自己 */}
@@ -78,6 +81,21 @@ const recoveryKey = digest(JSON.stringify([Astro.url.host, account, postId ?? nu
     <input type="text" name="tags" value={values.tags} placeholder="用逗号分隔" />
   </label>
 
+  <div class="admin-row">
+    <label class="admin-field">
+      <span>系列 <small>可选</small></span>
+      <input type="text" name="series" list="admin-series" value={values.series ?? ''} maxlength="80" />
+      <datalist id="admin-series">
+        {seriesNames.map(name => <option value={name} />)}
+      </datalist>
+    </label>
+    <label class="admin-field">
+      <span>卷号 <small>可选</small></span>
+      <input type="number" name="volume" value={values.volume ?? ''} min="1" max="9999" step="1" />
+      <small>填写系列后，卷号可留空，系统按日期补齐。重复卷号会按日期补入可用位置。</small>
+    </label>
+  </div>
+
   <label class="admin-field">
     <span>摘要</span>
     <textarea name="description" rows="2">{values.description}</textarea>
@@ -113,7 +131,7 @@ const recoveryKey = digest(JSON.stringify([Astro.url.host, account, postId ?? nu
   </div>
   <small class="admin-note">定时留空时立即发布。若文章日期在未来，则当天零点发布。存为草稿会取消预约并保留已有公开版本。上传的图片仍可通过原始链接访问。</small>
 
-  <BindingProof postId={postId} />
+  <BindingProof postId={postId} posts={posts} />
   <MarkdownStudio body={values.body} />
   <dialog class="media-dialog studio-library" data-studio-library aria-label="从媒体库插入图片">
     <header><h2>插入图片</h2><button type="button" aria-label="关闭" data-library-close>×</button></header>

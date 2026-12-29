@@ -12,6 +12,7 @@
  */
 import { unified, type AstroMarkdownOptions, type ShikiConfig } from '@astrojs/markdown-remark';
 import rehypeKatex from 'rehype-katex';
+import { remarkWiki } from './wiki';
 import remarkMath from 'remark-math';
 import type { Nodes as MdNode, Root as MdRoot } from 'mdast';
 import type { Element, ElementContent, Root } from 'hast';
@@ -177,7 +178,7 @@ export function rehypeCodeBlocks() {
  * unified 默认已带 remark-gfm 与 rehype-raw，这里补充数学公式和阅读控件。
  */
 export const markdownProcessor = unified({
-  remarkPlugins: [remarkMath, remarkAlerts, remarkCodeMetadata],
+  remarkPlugins: [remarkMath, remarkWiki, remarkAlerts, remarkCodeMetadata],
   rehypePlugins: [rehypeKatex, rehypeCodeBlocks],
 });
 

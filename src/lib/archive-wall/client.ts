@@ -1,6 +1,8 @@
 import { position, spring, TIER_HEIGHT } from './path';
 import { adjacentBay, betweenCameras, cameraOnPath, dragStep, travelDuration, type ShelfCamera } from './navigation';
 import { onPage } from '../page';
+import { isReadingKey, localReading, readLabel, readState } from '../reading-log';
+import { mountOverview } from './overview';
 import { navigate } from 'astro:transitions/client';
 import { loadSpineFont } from './lettering';
 import type { SceneModel } from './library';
@@ -51,6 +53,63 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   let center = cameraAt(0);
   let flight: { from: ShelfCamera; to: ShelfCamera; start: number; duration: number; index: number; book?: HTMLAnchorElement } | null = null;
   let rejoin: { from: ShelfCamera; start: number } | null = null;
+
+  const log = localReading();
+  let reading: ReturnType<typeof log.list>;
+  const lastPlace = () => {
+    const book = byId.get(log.last());
+    return book ? bayOf(book) : undefined;
+  };
+  let previous = lastPlace();
+  const overview = mountOverview({
+    root, signal, bays, current: () => current, records: () => reading, previous: () => previous, hasRecords: log.hasRecords, go,
+    clear: () => {
+      const ok = log.clear();
+      previous = lastPlace();
+      refreshMarks();
+      return ok;
+    },
+  });
+
+  function updateReading() {
+    if (!selected) return;
+    const id = selected.dataset.book!;
+    const mark = reading.get(id);
+    const link = get<HTMLAnchorElement>('.volume-read');
+    link.href = selected.href;
+    link.querySelector('span')!.textContent = readLabel(mark);
+    const clear = get<HTMLButtonElement>('[data-forget-book]');
+    clear.hidden = !mark;
+    clear.onclick = () => {
+      if (log.set(id)) {
+        refreshMarks();
+        link.focus({ preventScroll: true });
+      } else clear.textContent = '无法清除';
+    };
+  }
+
+  function refreshMarks() {
+    reading = log.list(byId.keys());
+    for (const [id, book] of byId) {
+      const mark = reading.get(id);
+      book.dataset.readState = readState(mark);
+      book.ariaLabel = book.title + (!mark ? '' : mark.percent === 100 ? '，已读' : `，已读 ${mark.percent}%`);
+      const url = new URL(book.href);
+      if (mark && mark.percent < 100) url.searchParams.set('resume', '1');
+      else url.searchParams.delete('resume');
+      if (book.href !== url.href) book.href = url.pathname + url.search;
+    }
+    view?.reading(reading);
+    updateReading();
+    overview();
+  }
+  window.addEventListener('storage', e => {
+    if (!isReadingKey(e.key)) return;
+    const last = lastPlace();
+    if (last !== current) previous = last;
+    refreshMarks();
+  }, { signal });
+  window.addEventListener('pageshow', e => { if (e.persisted) refreshMarks(); }, { signal });
 
   function onHover(id: string | null, x: number, y: number) {
     const book = id ? byId.get(id) : null;
@@ -114,6 +173,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
       if (signal.aborted || !wants3D || view) return;
       view = mountScene(canvas, model, { hud, leader, jacket, onHover });
       view.resize();
+      view.reading(reading);
       view.move(center, current);
       if (selected) view.select(selected.dataset.book!);
       setView(true);
@@ -159,6 +219,8 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     selected = book;
     selected.setAttribute('aria-expanded', 'true');
     info.replaceChildren(book.querySelector('template')!.content.cloneNode(true));
+    log.visit(book.dataset.book!);
+    updateReading();
     const hero = info.querySelector<HTMLImageElement>('.volume-hero');
     if (hero) hero.onerror = () => hero.remove();
     flatCover();
@@ -181,6 +243,8 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     if (current === index) return;
     if (selected && bayOf(selected) !== index) closeBook();
     if (current >= 0) {
+      previous = current;
+      log.visit(model.bays[index].labels[0].id);
       const old = bays[current];
       if (old.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
       delete old.dataset.current;
@@ -338,6 +402,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     }
   }
 
+  refreshMarks();
   for (const book of books) book.tabIndex = -1;
   root.classList.add('ready');
   root.classList.remove('entering');
@@ -549,7 +614,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   results.onmousedown = (e) => e.preventDefault();
 
   document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing || document.querySelector('dialog[open]')) return;
     const target = e.target as HTMLElement;
     if (e.key === 'Escape') {
       if (finder.contains(target) || !results.hidden) {

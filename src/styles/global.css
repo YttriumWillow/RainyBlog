@@ -1185,6 +1185,12 @@ main#main:focus { outline: none; }
     width: auto;
     margin: 0;
   }
+  /* 没有章节目录的短文无需预留右栏。 */
+  .article-shell > .article:only-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(100%, var(--measure));
+  }
 }
 
 @media (max-width: 1179px) {

@@ -1,0 +1,70 @@
+.reading-connections {
+  display: grid;
+  gap: 1.3rem;
+  margin: 1.6rem 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reading-connections section {
+  min-width: 0;
+  border-top: var(--hair) solid var(--rule-soft);
+  padding-top: .85rem;
+}
+.reading-connections h2 {
+  margin: 0 0 .55rem;
+  font: 600 1.05rem/1.5 var(--font-serif);
+  color: var(--ink);
+}
+.reading-connections__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .3rem .7rem;
+  margin-bottom: .35rem;
+}
+.reading-connections__heading h2 { margin: 0; }
+.reading-connections__eyebrow, .reading-connections__volume,
+.reading-connections__number, .reading-connections small {
+  font: .78rem/1.5 var(--font-mono);
+  color: var(--ink-3);
+}
+.reading-connections__eyebrow, .reading-connections__current { color: var(--accent-ink); }
+.reading-connections summary { cursor: pointer; font-size: .86rem; color: var(--ink-2); }
+.reading-connections a { color: var(--ink-2); text-decoration-color: var(--rule); text-underline-offset: .2em; }
+.reading-connections a:hover { color: var(--accent-ink); text-decoration-color: var(--accent); }
+.reading-connections :is(a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.reading-connections__list {
+  list-style: none;
+  padding: 0;
+  margin: .45rem 0 0;
+}
+.reading-connections__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .7rem;
+  padding: .4rem 0;
+  border-bottom: var(--hair) solid var(--rule-soft);
+  font-size: .92rem;
+}
+.reading-connections__list li > * { min-width: 0; max-width: 100%; }
+.reading-connections__volumes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .6rem;
+  margin-top: .75rem;
+}
+.reading-connections__volumes a {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: .2rem;
+  border: var(--hair) solid var(--rule-soft);
+  padding: .55rem .7rem;
+  text-decoration: none;
+}
+.reading-connections__volumes a:hover { border-color: var(--accent); }
+@media (max-width: 36rem) {
+  .reading-connections { gap: 1rem; }
+  .reading-connections__list li { flex-direction: column; align-items: start; }
+}

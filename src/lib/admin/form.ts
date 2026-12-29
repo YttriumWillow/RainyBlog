@@ -13,6 +13,8 @@ export interface PostFormValues {
   publishAt: string;
   visibility: string;
   category: string;
+  series: string;
+  volume: string;
   /** 逗号分隔的原始输入 */
   tags: string;
   description: string;
@@ -31,6 +33,8 @@ export function emptyForm(): PostFormValues {
     publishAt: '',
     visibility: 'public',
     category: '',
+    series: '',
+    volume: '',
     tags: '',
     description: '',
     hero: '',
@@ -51,6 +55,8 @@ export function readPostForm(form: FormData): PostFormValues {
     publishAt: text('publishAt'),
     visibility: text('visibility') || 'public',
     category: text('category'),
+    series: text('series'),
+    volume: text('volume'),
     tags: text('tags'),
     description: text('description'),
     hero: text('hero'),
@@ -75,6 +81,10 @@ export function parsePostForm(values: PostFormValues, extra: { book?: PostData['
   if (!values.title) missing.push('标题不能为空');
   if (!values.category) missing.push('分类不能为空');
   if (!values.date) missing.push('日期不能为空');
+  if (values.volume && !values.series?.trim()) missing.push('填写卷号前请先填写系列名');
+  if (values.volume && (!/^\d+$/.test(values.volume) || Number(values.volume) < 1 || Number(values.volume) > 9999)) {
+    missing.push('卷号应为 1 至 9999 的正整数');
+  }
   const schedule = values.publishAt ? parseSchedule(values.publishAt) : null;
   if (values.publishAt && !schedule) missing.push('请输入有效的定时时间');
   if (!values.draft && schedule && schedule.getTime() <= Date.now()) {
@@ -94,6 +104,8 @@ export function parsePostForm(values: PostFormValues, extra: { book?: PostData['
     publishAt: schedule ?? undefined,
     visibility: values.visibility,
     category: values.category,
+    series: values.series || undefined,
+    volume: values.volume || undefined,
     tags,
     description: values.description || undefined,
     hero: values.hero || undefined,
@@ -113,6 +125,8 @@ export function toFormValues(data: PostData, body: string): PostFormValues {
     visibility: data.visibility ?? 'public',
     publishAt: data.publishAt && (data.draft || isScheduled(data)) ? localTime(data.publishAt) : '',
     category: data.category,
+    series: data.series ?? '',
+    volume: data.volume === undefined ? '' : String(data.volume),
     tags: data.tags.join(', '),
     description: data.description ?? '',
     hero: data.hero ?? '',

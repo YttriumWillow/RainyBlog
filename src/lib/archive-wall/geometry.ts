@@ -183,7 +183,7 @@ export class Drawing {
     }
     this.group.scale.setScalar(SKETCH_SCALE);
   }
-  volume(w: number, h: number, { id, tone, title, band, diamond, featured }: BookLabel, flat: boolean) {
+  volume(w: number, h: number, { id, tone, title, band, diamond, featured, series }: BookLabel, flat: boolean) {
     const d = BOOK_DEPTH, r = w / 2, b = d / 2;
     const paper = tone === 'jiang' ? 'reverse' : 'ink';
     // 两块封皮包住微微内缩的书芯。独立画外轮廓，避免书脊接缝产生多重黑线。
@@ -213,14 +213,15 @@ export class Drawing {
     }
     this.line(pages, this.group, 'fine', .65);
     if (featured) this.solid(new T.CircleGeometry(2.25, 20), [0,-y+6,b+.56], tone === 'jiang' ? 'reverse' : 'accent', false);
-    this.ink(spineInk(title, w, h, band, flat, diamond), paper, w, h, [0,0,b+.35]);
+    this.ink(spineInk(title, w, h, band, flat, diamond, series), paper, w, h, [0,0,b+.35]);
     // 只在取书时印制大封面，避免为整架书创建高分辨率纹理。
     let cover: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial> | undefined;
     let frame: typeof cover;
     let seal: T.Mesh | undefined;
     let marker: T.Mesh | undefined;
-    return (pull: number, marked: boolean, illustrated = false) => {
-      // 管理器用小书签标明当前编辑对象，不覆盖用户选的纸色和书名字色。
+    let finishedMark: T.Mesh | undefined;
+    return (pull: number, marked: boolean, illustrated = false, finished = false) => {
+      // 管理器和读到一半的卷册共用书签。读完仅留下小圆印。
       if (marked && !marker) {
         const ribbon = new T.BufferGeometry();
         ribbon.setAttribute('position', new T.Float32BufferAttribute([
@@ -231,6 +232,12 @@ export class Drawing {
         this.fade = -1;
       }
       if (marker) marker.visible = marked;
+      if (finished && !finishedMark) {
+        finishedMark = this.solid(new T.RingGeometry(2.35, 3.65, 24), [0, y - 7, b + .6],
+          tone === 'jiang' ? 'reverse' : 'accent', false);
+        this.fade = -1;
+      }
+      if (finishedMark) finishedMark.visible = finished;
       if (pull > 0 && illustrated && !frame) {
         frame = this.ink(coverInk(title, id, d, h, true), paper, d, h, [-r-.32,0,0], true);
         this.fade = -1;

@@ -12,6 +12,7 @@ interface Props {
     | 'cube'
     | 'square'
     | 'shelf'
+    | 'grid'
     | 'chevron-up'
     | 'chevron-down'
     | 'chevron-left'
@@ -33,6 +34,7 @@ const paths: Record<Props['name'], string> = {
   'arrow-right': 'M5 12h14M13 6l6 6-6 6',
   cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3ZM12 12l8-4.5M12 12v9M12 12 4 7.5',
   square: 'M5 5h14v14H5z',
+  grid: 'M3 4h18v16H3z M3 12h18M11 4v8M14 12v8',
   shelf:
     'M3 20h18M5 20V9h3v11M8 20V6h3v14M11 20l2.6-10 2.9.7L14 20M17 20v-8h2v8',
   'chevron-up': 'M6 15l6-6 6 6',

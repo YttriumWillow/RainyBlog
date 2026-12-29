@@ -1,3 +1,4 @@
+import { seriesCurve, type SeriesNumber } from '../series';
 import { hashString } from '../shelf/random';
 import { toVertical } from '../shelf/text';
 
@@ -42,8 +43,8 @@ export function titleColumns(title: string, max: number) {
   return cut ? [parts.slice(0, cut).join('').trim(), parts.slice(cut).join('').trim()] : [title];
 }
 
-export function spineType(title: string, width: number, height: number, band: boolean, flat: boolean) {
-  const run = height * (band ? .79 : .87);
+export function spineType(title: string, width: number, height: number, band: boolean, flat: boolean, series = false) {
+  const run = height * (series ? .696 : band ? .79 : .87);
   const columns = flat ? [title] : titleColumns(title, run / 14.5);
   const desired = columns.length > 1 ? Math.min(18, width * .372) : Math.min(22, width * .485);
   const longest = Math.max(1, ...columns.map(text => runs(text).reduce((sum, token) => sum + lengthOf(token), 0)));
@@ -113,12 +114,13 @@ export function imprint(width: number, height: number, scale: number) {
   return { canvas, ctx };
 }
 
-export function spineInk(text: string, w: number, h: number, band: boolean, flat: boolean, diamond = false) {
+export function spineInk(text: string, w: number, h: number, band: boolean, flat: boolean, diamond = false, series?: SeriesNumber) {
   const { ctx, canvas } = imprint(w, h, 4);
-  const { columns, run, font } = spineType(text, w, h, band, flat);
+  const { columns, run, font } = spineType(text, w, h, band, flat, !!series);
+  const center = series ? h * .46 : h / 2;
   if (flat) {
     ctx.save();
-    ctx.translate(w/2, h/2);
+    ctx.translate(w/2, center);
     ctx.rotate(Math.PI/2);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -133,11 +135,11 @@ export function spineInk(text: string, w: number, h: number, band: boolean, flat
   } else {
     columns.forEach((part, i) => {
       const offset = ((columns.length - 1) / 2 - i) * (font * 1.16);
-      printColumn(ctx, part, w/2 + offset, h/2, run, font, 13.5);
+      printColumn(ctx, part, w/2 + offset, center, run, font, 13.5);
     });
   }
   if (band) {
-    for (const y of [h * 0.065, h * 0.935]) {
+    for (const y of series ? [h*.065] : [h * 0.065, h * 0.935]) {
       if (diamond) {
         ctx.save();
         ctx.translate(w/2, y);
@@ -151,6 +153,21 @@ export function spineInk(text: string, w: number, h: number, band: boolean, flat
       ctx.fillRect(0, y - 2.1, w, 1.15);
       ctx.fillRect(0, y + 1, w, 0.65);
     }
+  }
+  if (series) {
+    const num = String(series.number).padStart(2,'0');
+    const [a,b,c,d] = seriesCurve(series.index).map(y => h*(.91+.005*y));
+    ctx.save();
+    ctx.lineWidth = 1.05;
+    ctx.beginPath(); ctx.moveTo(0,a);
+    ctx.bezierCurveTo(w/3,b,w*2/3,c,w,d); ctx.stroke();
+    ctx.translate(w/2,h*.86);
+    if (flat) ctx.rotate(Math.PI/2);
+    ctx.font = '600 ' + Math.min(h*.064,w*.34) + 'px ' + serif;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(num,0,0,w*.85);
+    ctx.restore();
   }
   return canvas;
 }

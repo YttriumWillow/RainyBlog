@@ -1,3 +1,6 @@
+.prose a.wiki-link { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .23em; text-decoration-color: var(--crimson-soft); }
+.prose .wiki-pending { color: var(--ink-2); border-bottom: 1px dashed var(--rule-strong); }
+#series-contents { scroll-margin-top: calc(var(--header-h) + 1.5rem); }
 /* 阅读页与编辑器预览共享。颜色随纸张明暗调整，标题始终保留文字。 */
 .prose blockquote.markdown-alert {
   --signal: #43739d;

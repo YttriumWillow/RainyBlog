@@ -73,6 +73,8 @@
 
 /* chip：没有 JS 时是链接，有 JS 时是按钮，两种状态下看起来一样 */
 .chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: baseline;
   gap: 0.35rem;
@@ -123,6 +125,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.explorer .post-list__title small {
+  display: block;
+  font: .78rem/1.6 var(--font-sans);
+  color: var(--ink-2);
+  margin-top: .2rem;
+}
 .explorer__empty {
   padding: 1.5rem 1rem;
   color: var(--ink-3);

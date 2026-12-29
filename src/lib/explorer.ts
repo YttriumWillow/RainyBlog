@@ -43,6 +43,7 @@ function initExplorer(root: HTMLElement, signal: AbortSignal) {
     year: pressed('year'),
     cat: pressed('cat'),
     tag: pressed('tag'),
+    series: pressed('series'),
     sort: sort.value,
   };
 
@@ -80,6 +81,11 @@ function initExplorer(root: HTMLElement, signal: AbortSignal) {
     const title = document.createElement('span');
     title.className = 'post-list__title';
     title.textContent = post.title;
+    if (post.series) {
+      const part = document.createElement('small');
+      part.textContent = post.series + ' · 第 ' + post.volume + ' 卷';
+      title.append(part);
+    }
 
     const meta = document.createElement('span');
     meta.className = 'post-list__meta';
@@ -105,7 +111,7 @@ function initExplorer(root: HTMLElement, signal: AbortSignal) {
       nodes.push(empty);
     }
     list.replaceChildren(...nodes);
-    const filtered = Boolean(state.q || state.year || state.cat || state.tag);
+    const filtered = Boolean(state.q || state.year || state.cat || state.tag || state.series);
     count.textContent = filtered
       ? `筛选出 ${items.length} 篇（共 ${total} 篇）`
       : `共 ${total} 篇`;
@@ -132,15 +138,20 @@ function initExplorer(root: HTMLElement, signal: AbortSignal) {
   // ---------- 事件 ----------
   for (const chip of chips) {
     chip.addEventListener('click', () => {
-      const group = chip.dataset.chip as 'year' | 'cat' | 'tag';
+      const group = chip.dataset.chip as 'year' | 'cat' | 'tag' | 'series';
       const value = chip.dataset.value ?? '';
       // 单选：同一组里只允许一个按下；再点一次已经按下的那个 = 取消
       const off = chip.getAttribute('aria-pressed') === 'true' && value !== '';
       for (const other of chips) {
         if (other.dataset.chip !== group) continue;
-        other.setAttribute('aria-pressed', other === chip && !off ? 'true' : 'false');
+        const active = off ? !other.dataset.value : other === chip;
+        other.setAttribute('aria-pressed', String(active));
       }
       state[group] = off ? '' : value;
+      if (group === 'series') {
+        if (state.series) sort.value = state.sort = 'volume';
+        else if (state.sort === 'volume') sort.value = state.sort = 'new';
+      }
       void apply();
     });
   }

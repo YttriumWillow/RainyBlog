@@ -6,7 +6,7 @@
  *
  * 打分规则（多词时要求"每个词都命中"，分数相加）：
  *   标题   3 分
- *   标签 / 分类 2 分
+ *   标签 / 分类 / 系列 2 分
  *   摘要   2 分
  *   正文   1 分
  */
@@ -142,6 +142,7 @@ export function searchPosts(posts: Post[], query: string, limit = 30): SearchRes
     const description = (post.data.description ?? '').toLowerCase();
     const category = post.data.category.toLowerCase();
     const tags = post.data.tags.map((tag) => tag.toLowerCase());
+    const series = post.data.series?.toLowerCase();
     const body = post.body.toLowerCase();
 
     let score = 0;
@@ -149,7 +150,7 @@ export function searchPosts(posts: Post[], query: string, limit = 30): SearchRes
     for (const term of terms) {
       let hit = 0;
       if (title.includes(term)) hit += 3;
-      if (tags.some((tag) => tag.includes(term)) || category.includes(term)) hit += 2;
+      if (tags.some((tag) => tag.includes(term)) || category.includes(term) || series?.includes(term)) hit += 2;
       if (description.includes(term)) hit += 2;
       if (body.includes(term)) hit += 1;
       // "且"：有一个词哪里都没命中，这篇就不要
