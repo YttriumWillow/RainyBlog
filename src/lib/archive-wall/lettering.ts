@@ -113,7 +113,7 @@ export function imprint(width: number, height: number, scale: number) {
   return { canvas, ctx };
 }
 
-export function spineInk(text: string, w: number, h: number, band: boolean, flat: boolean) {
+export function spineInk(text: string, w: number, h: number, band: boolean, flat: boolean, diamond = false) {
   const { ctx, canvas } = imprint(w, h, 4);
   const { columns, run, font } = spineType(text, w, h, band, flat);
   if (flat) {
@@ -138,6 +138,16 @@ export function spineInk(text: string, w: number, h: number, band: boolean, flat
   }
   if (band) {
     for (const y of [h * 0.065, h * 0.935]) {
+      if (diamond) {
+        ctx.save();
+        ctx.translate(w/2, y);
+        for (const sign of [-1,1]) ctx.fillRect(sign * 8, -.4, sign * (w/2 - 8), .8);
+        ctx.rotate(Math.PI / 4);
+        ctx.strokeRect(-3.2,-3.2,6.4,6.4);
+        ctx.fillRect(-1.1,-1.1,2.2,2.2);
+        ctx.restore();
+        continue;
+      }
       ctx.fillRect(0, y - 2.1, w, 1.15);
       ctx.fillRect(0, y + 1, w, 0.65);
     }

@@ -130,6 +130,10 @@ function manage(initial: GallerySnapshot) {
       say(`正在上传 ${i + 1} / ${batch.length}　${file.name}`);
       try {
         const uploaded = await uploadPhoto(file);
+        if (items.some(i=>i.src===uploaded.src) || added.some(i=>i.src===uploaded.src)) {
+          errors.push(file.name+'　画廊中已有相同图片，已跳过。');
+          continue;
+        }
         const title = file.name.replace(/\.[^.]+$/, '').slice(0, 100);
         added.push({ ...uploaded, title, category: batchCategory.value.trim(), caption: '', featured: true });
       } catch (error) {

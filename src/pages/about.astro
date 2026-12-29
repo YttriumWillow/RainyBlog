@@ -1,8 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
 import { loadSiteConfig } from '../data/site';
+import { isImageSource } from '../lib/images';
 
 const site = await loadSiteConfig();
+const avatar = site.avatar && isImageSource(site.avatar) ? site.avatar : '';
+const contact = site.contact?.trim() ?? '';
+const contactHref = /^https:\/\/[^\s]+$/i.test(contact) ? contact :
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) ? 'mailto:' + contact : '';
 ---
 
 <Base title="关于" description={site.description}>
@@ -12,6 +17,13 @@ const site = await loadSiteConfig();
       <p>{site.description}</p>
     </div>
     <div class="prose" style="max-width: var(--measure);">
+      {(avatar || site.author || contactHref) && <section class="about-author" aria-label="作者信息">
+        {avatar && <img src={avatar} alt="" referrerpolicy="no-referrer" />}
+        <div>
+          {site.author && <strong>{site.author}</strong>}
+          {contactHref && <a href={contactHref} rel="me noopener">联系作者</a>}
+        </div>
+      </section>}
       <h2>在书架上找一篇文章</h2>
       <p>每本书都是一篇文章。滚轮沿 S 形逐格浏览，抓住书架往上、下、左、右拖动就能换格。点分类或搜索结果，镜头会直接移向目标。</p>
       <p>想按内容查找，可以用<a href="/search/">全文搜索</a>，也可以在<a href="/archive/">归档</a>按日期、分类或标签浏览。</p>
@@ -20,3 +32,10 @@ const site = await loadSiteConfig();
     </div>
   </div>
 </Base>
+
+<style>
+  .about-author { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;
+    padding: .85rem 0; border-bottom: 1px solid var(--rule-soft); }
+  .about-author img { width: 4rem; height: 4rem; border-radius: 50%; object-fit: cover; margin: 0; }
+  .about-author div { display: grid; gap: .25rem; }
+</style>

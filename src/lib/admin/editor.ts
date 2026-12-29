@@ -1,5 +1,5 @@
 /**
- * 文章编辑页的渐进增强：预览、上传图片、未保存离开提醒、草稿/发布状态联动。
+ * 写作保护与浏览器恢复。编辑器本身负责实时预览和图片插入。
  *
  * 页面本身是一个普通表单，没有 JS 也能保存。
  */
@@ -10,10 +10,6 @@ import { FIELD_NAMES, listRecords, recordKey, removeRecord, saveRecord, type Rec
 const form = document.querySelector<HTMLFormElement>('[data-post-form]');
 
 if (form) {
-  const body = form.querySelector<HTMLTextAreaElement>('[data-body]')!;
-  const status = form.querySelector<HTMLElement>('[data-form-status]')!;
-  const previewBox = form.querySelector<HTMLElement>('[data-preview-box]')!;
-  const previewBtn = form.querySelector<HTMLButtonElement>('[data-preview]')!;
   const upload = form.querySelector<HTMLInputElement>('[data-upload]')!;
   const dirtyBadge = form.querySelector<HTMLElement>('[data-dirty-badge]');
 
@@ -243,60 +239,4 @@ if (form) {
     event.preventDefault();
   });
 
-  /** 在光标处插入文字（没有选中内容时就是插在光标位置；有选中内容则替换它） */
-  const insertAtCursor = (text: string) => {
-    resumeEditing();
-    const start = body.selectionStart ?? body.value.length;
-    const end = body.selectionEnd ?? body.value.length;
-    body.setRangeText(text, start, end, 'end');
-    body.focus();
-    setDirty(true);
-    queueBackup();
-  };
-
-  previewBtn.addEventListener('click', async () => {
-    status.textContent = '正在渲染…';
-    try {
-      // 地址结尾的斜杠不能省：站点配置了 trailingSlash: 'always'，
-      // 少了它会先被 301 到带斜杠的地址，而 301 会把 POST 变成 GET
-      const res = await fetch('/api/admin/preview/', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ markdown: body.value }),
-      });
-      const json = (await res.json().catch(() => null)) as { html?: string; error?: string } | null;
-      if (!res.ok || !json?.html) {
-        status.textContent = json?.error ?? '预览失败';
-        return;
-      }
-      previewBox.innerHTML = json.html;
-      previewBox.hidden = false;
-      status.textContent = '';
-    } catch {
-      status.textContent = '预览失败：连不上服务器';
-    }
-  });
-
-  upload.addEventListener('change', async () => {
-    const file = upload.files?.[0];
-    if (!file) return;
-    const data = new FormData();
-    data.append('file', file);
-    status.textContent = '正在上传…';
-    try {
-      const res = await fetch('/api/admin/upload/', { method: 'POST', body: data });
-      const json = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
-      if (!res.ok || !json?.url) {
-        status.textContent = json?.error ?? '上传失败';
-        return;
-      }
-      insertAtCursor(`![${file.name}](${json.url})`);
-      status.textContent = '已插入';
-    } catch {
-      status.textContent = '上传失败：连不上服务器';
-    } finally {
-      // 清空选择，否则再选同一个文件不会触发 change
-      upload.value = '';
-    }
-  });
 }

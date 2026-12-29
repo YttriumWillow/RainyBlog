@@ -1,0 +1,157 @@
+---
+import Base from '../../layouts/Base.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import { scanPosts } from '../../lib/content/posts';
+import { workingStates } from '../../lib/content/working';
+import { loadShelfDisplayConfig } from '../../lib/archive-wall/config';
+import '../../styles/admin.css';
+import '../../styles/taxonomy.css';
+
+const [{ posts, problems }, work, shelf] = await Promise.all([scanPosts(), workingStates(), loadShelfDisplayConfig()]);
+const rows = posts.map(p => ({ id: p.id, title: p.data.title, category: p.data.category, tags: p.data.tags,
+  draft: p.data.draft, visibility: p.data.visibility, work: work.get(p.id)?.data, conflict: work.get(p.id)?.conflict }));
+const categories = [...new Set(rows.flatMap(p => [p.category, ...(p.work ? [p.work.category] : [])]))];
+const order = shelf.config.categories ?? [];
+categories.sort((a,b) => (order.includes(a) ? order.indexOf(a) : order.length) - (order.includes(b) ? order.indexOf(b) : order.length) || a.localeCompare(b, 'zh-CN'));
+const tags = [...new Set(rows.flatMap(p => [...p.tags, ...(p.work?.tags ?? [])]))].sort((a,b) => a.localeCompare(b,'zh-CN'));
+const counts = (key: string, type: 'category' | 'tag') => ({
+  live: rows.filter(p => type === 'category' ? p.category === key : p.tags.includes(key)).length,
+  work: rows.filter(p => p.work && (type === 'category' ? p.work.category === key : p.work.tags.includes(key))).length
+});
+---
+<Base title="分类与标签" noindex>
+  <div class="admin wrap taxonomy">
+    <AdminNav />
+    <header><h1>分类与标签</h1><p>管理文章及独立改稿中的分类和标签。草稿、私密文章也计入统计。</p></header>
+    {(problems.length > 0 || shelf.problem || rows.some(p => p.conflict)) && <p class="tax-warning">有文件异常或改稿冲突，请先检查文章和书架配置。冲突改稿会阻止批量变更。</p>}
+    <div class="tax-stats">
+      <section class="admin-panel"><h2>分类 · {categories.length}</h2>
+        <ol>{categories.map(c => <li><span>{c}</span><small>正式 {counts(c,'category').live} · 改稿 {counts(c,'category').work}</small></li>)}</ol>
+      </section>
+      <section class="admin-panel"><h2>标签 · {tags.length}</h2>
+        <ul>{tags.map(t => <li><span>{t}</span><small>正式 {counts(t,'tag').live} · 改稿 {counts(t,'tag').work}</small></li>)}</ul>
+      </section>
+    </div>
+    <section class="admin-panel">
+      <h2>批量管理</h2>
+      <p>先预览受影响文件，核对后确认。分类合并时目标分类的装帧和排序规则优先。标签由文章衍生，最后一个引用移除后自动消失。</p>
+      <form class="tax-form" data-tax>
+        <label>操作<select name="kind">
+          <option value="category-rename">分类改名</option><option value="category-merge">合并分类</option>
+          <option value="category-order">调整分类顺序</option><option value="category-move">批量迁移分类</option>
+          <option value="tag-rename">标签改名</option><option value="tag-merge">合并标签</option>
+          <option value="tag-add">批量添加标签</option><option value="tag-remove">批量移除标签</option>
+          <option value="tag-cleanup">清理重复和空标签</option>
+        </select></label>
+        <div data-fields="rename">
+          <label>来源名称<input name="from" list="tax-names" /></label>
+          <label>目标名称<input name="to" list="tax-names" /></label>
+        </div>
+        <datalist id="tax-names">{[...new Set([...categories,...tags])].map(n => <option value={n} />)}</datalist>
+        <div data-fields="move" hidden><label>目标分类<input name="category" list="tax-categories" /></label>
+          <datalist id="tax-categories">{categories.map(n => <option value={n} />)}</datalist></div>
+        <div data-fields="tags" hidden><label>标签（每行一个）<textarea name="tags" rows="3"></textarea></label></div>
+        <div data-fields="order" hidden><p>使用上下按钮调整分类次序。</p>
+          <ol class="tax-order">{categories.map(c => <li data-category={c}><span>{c}</span><button type="button" data-up aria-label={'上移 ' + c}>↑</button><button type="button" data-down aria-label={'下移 ' + c}>↓</button></li>)}</ol>
+        </div>
+        <fieldset data-fields="ids" hidden><legend>选择文章</legend>
+          <button type="button" data-all>全选 / 取消全选</button>
+          <div class="tax-posts">{rows.map(p => <label><input type="checkbox" name="ids" value={p.id} />
+            <span>{p.title}<small>{p.category}{p.draft ? ' · 草稿' : ''}{p.visibility === 'private' ? ' · 私密' : ''}{p.work ? ' · 有改稿' : ''}</small></span></label>)}</div>
+        </fieldset>
+        <button class="admin-primary" type="submit">预览变化</button>
+        <output data-status role="status" aria-live="polite"></output>
+        <div data-review hidden>
+          <h3>影响预览</h3><p data-count></p><ul data-changes></ul>
+          <label class="tax-check"><input type="checkbox" data-confirm />我已核对以上变化，确认写入</label>
+          <button class="admin-primary" type="button" data-apply disabled>确认应用</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</Base>
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-tax]')!;
+  const kind = form.elements.namedItem('kind') as HTMLSelectElement;
+  const status = form.querySelector<HTMLOutputElement>('[data-status]')!;
+  const review = form.querySelector<HTMLElement>('[data-review]')!;
+  const confirm = form.querySelector<HTMLInputElement>('[data-confirm]')!;
+  const apply = form.querySelector<HTMLButtonElement>('[data-apply]')!;
+  type Preview = {current:string;target:string;changes:{name:string;action:string}[];count:number};
+  let preview: Preview | undefined;
+  let input: unknown;
+  function reset() { preview = undefined; review.hidden = true; confirm.checked = false; apply.disabled = true; status.textContent = ''; }
+  function fields() {
+    const k = kind.value;
+    const visible = k.endsWith('rename') || k.endsWith('merge') ? ['rename'] :
+      k === 'category-order' ? ['order'] : k === 'category-move' ? ['move','ids'] :
+      k === 'tag-add' || k === 'tag-remove' ? ['tags','ids'] : [];
+    form.querySelectorAll<HTMLElement>('[data-fields]').forEach(el => el.hidden = !visible.includes(el.dataset.fields!));
+  }
+  function readInput() {
+    const data = new FormData(form), k = kind.value;
+    const str = (key:string) => String(data.get(key) ?? '').trim();
+    if (k.endsWith('rename') || k.endsWith('merge')) return {kind:k,from:str('from'),to:str('to')};
+    if (k === 'category-order') return {kind:k,categories:[...form.querySelectorAll<HTMLElement>('[data-category]')].map(el => el.dataset.category!)};
+    const ids = data.getAll('ids').map(String);
+    if (k === 'category-move') return {kind:k,ids,to:str('category')};
+    if (k === 'tag-add' || k === 'tag-remove') return {kind:k,ids,tags:str('tags').split(/\r?\n/).map(s=>s.trim()).filter(Boolean)};
+    return {kind:k};
+  }
+  async function request(body: unknown) {
+    const response = await fetch('/api/admin/taxonomy/', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? '操作失败');
+    return result;
+  }
+  let busy = false;
+  function lock(value:boolean) {
+    busy = value;
+    form.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement|HTMLTextAreaElement>('input,button,select,textarea').forEach(el => el.disabled = value);
+    if (!value) apply.disabled = !preview || !confirm.checked;
+  }
+  form.addEventListener('input', e => { if (e.target === confirm) { apply.disabled = !confirm.checked || !preview; return; } reset(); fields(); });
+  form.addEventListener('change', e => { if (e.target !== confirm) { reset(); fields(); } });
+  form.addEventListener('click', e => {
+    const button = (e.target as Element).closest<HTMLButtonElement>('button');
+    if (!button) return;
+    if (button.hasAttribute('data-all')) {
+      const items = [...form.querySelectorAll<HTMLInputElement>('[name=ids]')];
+      const checked = !items.every(i=>i.checked); items.forEach(i=>i.checked=checked); reset();
+    }
+    const li = button.closest('li');
+    if (li && button.hasAttribute('data-up') && li.previousElementSibling) { li.parentElement!.insertBefore(li,li.previousElementSibling); reset(); }
+    if (li && button.hasAttribute('data-down') && li.nextElementSibling) { li.parentElement!.insertBefore(li.nextElementSibling,li); reset(); }
+  });
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); if (busy) return;
+    reset(); input = readInput(); lock(true);
+    try {
+      preview = await request({action:'preview',input});
+      const list = form.querySelector<HTMLElement>('[data-changes]')!; list.replaceChildren();
+      for (const change of preview!.changes) { const li = document.createElement('li'); li.textContent = change.action + ' · ' + change.name; list.append(li); }
+      form.querySelector<HTMLElement>('[data-count]')!.textContent = '将变更 ' + preview!.count + ' 个文件。';
+      review.hidden = false;
+    } catch (error) { status.textContent = (error as Error).message; }
+    finally { lock(false); }
+  });
+  apply.addEventListener('click', async () => {
+    if (busy || !preview || !confirm.checked) return;
+    const p = preview; lock(true);
+    try {
+      const result = await request({action:'apply',input,current:p.current,target:p.target,confirm:true});
+      reset();
+      if (result.count) {
+        try { sessionStorage.setItem('rainy:taxonomy', String(result.count)); } catch {}
+        location.reload();
+      } else status.textContent = '内容没有变化。';
+    } catch (error) { reset(); status.textContent = (error as Error).message; }
+    finally { lock(false); }
+  });
+  fields();
+  try {
+    const count = Number(sessionStorage.getItem('rainy:taxonomy'));
+    sessionStorage.removeItem('rainy:taxonomy');
+    if (count > 0) status.textContent = '已变更 ' + count + ' 个文件。可在数据管理中撤销本次变更。';
+  } catch {}
+</script>

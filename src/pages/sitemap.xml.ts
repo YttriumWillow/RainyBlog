@@ -5,6 +5,7 @@
  * 静态 sitemap 就永远停在构建那一刻，所以改成请求时生成。
  */
 import type { APIRoute } from 'astro';
+import { loadSiteConfig } from '../data/site';
 import { lastChange } from '../lib/content/publication';
 import {
   categoryUrl,
@@ -24,6 +25,7 @@ const escapeXml = (s: string) =>
 export const GET: APIRoute = async ({ site }) => {
   const base = site ?? new URL('https://blog.example.com');
   const posts = await getPublishedPosts();
+  const siteConfig = await loadSiteConfig();
 
   // 用 Map 而不是数组：固定页面和文章、分类可能指向同一个地址，去重后只留一条
   const entries = new Map<string, string>();
@@ -36,6 +38,9 @@ export const GET: APIRoute = async ({ site }) => {
   add('/gallery/');
   add('/categories/');
   add('/about/');
+  for (const page of siteConfig.pages ?? []) {
+    if (page.slug.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(page.slug)) add('/p/' + page.slug + '/');
+  }
   for (const post of posts) add(postUrl(post), new Date(lastChange(post.data)).toISOString());
   for (const category of groupByCategory(posts).keys()) add(categoryUrl(category));
 

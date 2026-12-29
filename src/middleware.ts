@@ -7,6 +7,7 @@
  *   3. 后台页面 / 后台接口：没登录就不让进；
  *   4. 后台相关的响应加上"别缓存、别被嵌进 iframe、别带 Referer"这几个头。
  */
+import { recordFailure } from './lib/admin/runtime';
 import { defineMiddleware } from 'astro:middleware';
 import { adminEnabled, requireApi, requirePage } from './lib/auth/guard';
 import { warmupRenderer } from './lib/content/render';
@@ -59,7 +60,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   const mutation = !['GET','HEAD','OPTIONS'].includes(request.method) && (isApi || isPage)
     && !['/api/admin/logout/', '/api/admin/preview/'].includes(path);
-  const response = mutation ? await withContentLock(contentRoot(), () => next()) : await next();
+  let response: Response;
+  try {
+    response = mutation ? await withContentLock(contentRoot(), () => next()) : await next();
+    recordFailure(path, response.status);
+  } catch (error) {
+    recordFailure(path, 500);
+    throw error;
+  }
 
   if (isApi || isPage || isPublicAdminPage(path)) {
     response.headers.set('Cache-Control', 'no-store');

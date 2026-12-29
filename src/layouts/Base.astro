@@ -25,7 +25,7 @@ const base = Astro.site ?? new URL('https://blog.example.com');
 const canonical = new URL(Astro.url.pathname, base);
 const fullTitle = title ? `${title} · ${site.title}` : site.title;
 // 只接管公共阅读路径。写作表单、登录和后台继续使用独立文档。
-const reading = !noindex && /^\/(?:gallery\/|archive\/|about\/|posts\/.+)?$/.test(Astro.url.pathname);
+const reading = !noindex && /^\/(?:gallery\/|archive\/|about\/|p\/.+|posts\/.+)?$/.test(Astro.url.pathname);
 ---
 
 <!doctype html>
@@ -80,7 +80,7 @@ const reading = !noindex && /^\/(?:gallery\/|archive\/|about\/|posts\/.+)?$/.tes
       });
     </script>
   </head>
-  <body>
+  <body style={`--read-font:var(--font-${site.reading.font});--read-size:${site.reading.size ? site.reading.size / 16 + 'rem' : 'inherit'};--read-leading:${site.reading.leading};--measure:${site.reading.measure}rem`}>
     <a class="skip-link" href="#main">跳到主要内容</a>
     <Header />
     <main id="main" tabindex="-1">

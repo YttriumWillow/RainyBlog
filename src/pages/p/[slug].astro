@@ -1,0 +1,35 @@
+---
+import 'katex/dist/katex.min.css';
+import '../../styles/markdown.css';
+import Base from '../../layouts/Base.astro';
+import { loadSiteConfig } from '../../data/site';
+import { renderMarkdown } from '../../lib/content/render';
+
+const slug = Astro.params.slug ?? '';
+const valid = slug.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
+const site = await loadSiteConfig();
+const page = valid ? site.pages?.find(p => p.slug === slug) : undefined;
+if (!page) Astro.response.status = 404;
+const html = page ? (await renderMarkdown(page.body)).html : '';
+const description = page ? page.body.replace(/[#>*`_\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 150) || site.description : undefined;
+---
+<Base title={page?.title ?? '页面不存在'} description={description} noindex={!page}>
+  <div class="wrap page-wrap">
+    {page ? <>
+      <header class="page-head"><h1>{page.title}</h1></header>
+      <article class="prose custom-page" set:html={html} />
+    </> : <>
+      <header class="page-head"><h1>页面不存在</h1><p>此页面可能已经移除。</p></header>
+      <p><a href="/">回到书架 →</a></p>
+    </>}
+  </div>
+</Base>
+<script>
+  import '../../scripts/markdown-code.js';
+</script>
+<style>
+  .page-wrap { max-width: var(--measure); padding-bottom: 4rem; }
+  .custom-page :global(h2:first-child) { border-top: 0; padding-top: 0; }
+  .custom-page :global(h2:first-child::before) { display: none; }
+  .custom-page { max-width: var(--measure); margin-inline: auto; overflow-wrap: anywhere; }
+</style>

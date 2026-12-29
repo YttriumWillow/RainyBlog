@@ -1,0 +1,64 @@
+---
+import Base from '../../layouts/Base.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import '../../styles/admin.css';
+import '../../styles/media-library.css';
+---
+<Base title="媒体库" noindex>
+  <div class="admin wrap media-library" data-media-library>
+    <AdminNav />
+    <h1>媒体库</h1>
+    <p class="admin-note" data-media-summary>正在读取媒体库…</p>
+    <section class="media-panel" aria-label="上传图片">
+      <h2>上传图片</h2>
+      <label>选择图片 <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif" data-media-files /></label>
+      <label><input type="checkbox" data-media-strip-upload checked /> 去除元信息</label>
+      <button type="button" data-media-upload>上传所选图片</button>
+    </section>
+    <div class="media-filters">
+      <label>搜索 <input type="search" placeholder="名称或路径" data-media-search /></label>
+      <label><input type="checkbox" data-media-unused /> 仅未用</label>
+      <label><input type="checkbox" data-media-duplicates /> 仅重复</label>
+      <label><input type="checkbox" data-media-trash /> 回收站</label>
+    </div>
+    <section class="media-panel" aria-label="批量操作">
+      <div class="media-actions">
+        <span data-media-selected>已选 0 张</span>
+        <button type="button" data-media-select-all>选择当前列表</button>
+        <button type="button" data-media-clear>清空选择</button>
+        <button type="button" data-media-kind="convert">压缩或转换</button>
+        <button type="button" data-media-kind="replace">替换</button>
+        <button type="button" data-media-kind="trash">移入回收站</button>
+        <button type="button" data-media-kind="restore">还原</button>
+        <button type="button" data-media-kind="purge">永久移除</button>
+      </div>
+      <div data-media-options hidden>
+        <div data-media-convert hidden class="media-options">
+          <label>格式 <select data-media-format><option value="webp">WebP</option><option value="avif">AVIF</option><option value="jpeg">JPEG</option><option value="png">PNG</option></select></label>
+          <label>质量 <input type="number" min="1" max="100" value="85" data-media-quality /></label>
+          <label><input type="checkbox" data-media-strip checked /> 去除 EXIF</label>
+        </div>
+        <div data-media-replace hidden class="media-options">
+          <label>替换为 <select data-media-replacement></select></label>
+          <label>上传替换图 <input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" data-media-replacement-file /></label>
+          <button type="button" data-media-upload-replacement>上传替换图</button>
+        </div>
+        <button type="button" data-media-preview>预览变化</button>
+        <button type="button" data-media-cancel>取消操作</button>
+      </div>
+      <div data-media-plan hidden>
+        <h3>确认变化</h3>
+        <p data-media-size-change></p>
+        <ul data-media-changes></ul>
+        <button type="button" data-media-apply>确认执行</button>
+      </div>
+      <p class="admin-status" data-media-status role="status" aria-live="polite"></p>
+    </section>
+    <div class="media-grid" data-media-grid></div>
+    <p data-media-empty hidden>没有符合条件的图片。</p>
+    <noscript>媒体库需要 JavaScript 才能操作。</noscript>
+  </div>
+</Base>
+<script>
+  import '../../lib/admin/media-ui';
+</script>

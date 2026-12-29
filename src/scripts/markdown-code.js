@@ -34,3 +34,5 @@ document.addEventListener('click', async (event) => {
     button.setAttribute('aria-label', '复制代码');
   }, 1800));
 });
+
+import './markdown-plus.ts';

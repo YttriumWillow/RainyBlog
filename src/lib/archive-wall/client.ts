@@ -311,7 +311,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
       window.scrollTo({ top: target * stride, behavior: 'instant' });
     }
     const to = cameraAt(target);
-    const duration = instant || reduced.matches ? 0 : travelDuration(center, to);
+    const duration = instant || reduced.matches ? 0 : travelDuration(center, to) / (Number(root.dataset.cameraSpeed) || 1);
     if (current !== target) view?.move(center, current, true);
     if (!duration) { arrive(target, book); return; }
     flight = { from: center, to, index: target, start: performance.now(), duration, book };

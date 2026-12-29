@@ -1,0 +1,18 @@
+.binding-proof { border: var(--hair) solid var(--rule-soft); padding: .75rem 1rem; background: var(--paper-2); }
+.binding-proof summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
+.binding-proof p, .binding-proof a, .binding-proof-samples span { font-size: .82rem; color: var(--ink-3); }
+.binding-proof-samples { display: flex; flex-wrap: wrap; align-items: end; gap: 1.4rem; margin: 1rem 0; }
+.binding-proof-samples > div { display: grid; justify-items: center; gap: .4rem; }
+.binding-proof-cover, .binding-proof-spine { position: relative; overflow: hidden; background: var(--proof-paper, var(--paper)); border: 1px solid var(--rule); }
+.binding-proof-cover { width: clamp(7rem, 22vw, 11rem); aspect-ratio: 180 / 250; }
+.binding-proof-spine { height: clamp(10rem, 30vw, 15.3rem); }
+.binding-proof-cover canvas, .binding-proof-spine canvas { position: absolute; inset: 0; width: 100%; height: 100%; filter: brightness(0); opacity: .72; pointer-events: none; }
+.binding-proof-cover img { position: absolute; }
+.binding-proof-spine[data-featured]::after { content: ''; position:absolute; bottom:1.6%; left:45%; width:10%; aspect-ratio:1; border-radius:50%; background:var(--accent); }
+[data-theme="dark"] .binding-proof-cover canvas, [data-theme="dark"] .binding-proof-spine canvas { filter: none; opacity: .7; }
+.binding-proof [data-tone="zhe"] { --proof-paper: color-mix(in srgb, var(--paper) 85%, #b79560); }
+.binding-proof [data-tone="yanzhi"] { --proof-paper: color-mix(in srgb, var(--paper) 83%, #b55759); }
+.binding-proof [data-tone="dai"] { --proof-paper: color-mix(in srgb, var(--paper) 80%, #67828a); }
+.binding-proof [data-tone="jiang"] { --proof-paper: var(--crimson); }
+.binding-proof [data-tone="jiang"] canvas { filter: none; opacity: 1; }
+@media (max-width: 35rem) { .binding-proof { padding: .65rem; } }

@@ -1,4 +1,4 @@
-import { hashString } from '../shelf/random';
+import { bookSeed, heroCover, ruleFor, type Binding } from './binding';
 import type { BookPlacement } from '../shelf/types';
 
 export const BOOK_TILTS = ['left', 'none', 'right', 'flat'] as const;
@@ -71,7 +71,10 @@ export function fitCover(image: HTMLImageElement, cover: BookCover) {
   image.style.objectPosition = `${focus}% ${focus}%`;
 }
 
+export type Trim = 'plain' | 'lines' | 'diamond';
 export interface ShelfBookConfig {
+  trim?: Trim;
+  locked?: { tone: BookTone; heightPct: number; widthUnits: number; trim: Trim; cover?: BookCover };
   tilt?: BookTilt;
   height?: BookHeight;
   width?: BookWidth;
@@ -163,6 +166,8 @@ export interface ResolvedBookVisual {
   tone: BookTone;
   cover?: BookCover;
   band: boolean;
+  trim: Trim;
+  featured?: boolean;
   stitches: 4 | 6;
   slip: string;
   charUnits: number;
@@ -180,11 +185,18 @@ export function resolveBookVisual(input: {
   bayIndex: number;
   bayLength: number;
   override?: ShelfBookConfig;
+  binding?: Binding;
+  category?: string;
+  hero?: string;
+  heroFocus?: number;
+  featured?: boolean;
   placement?: BookPlacement;
   cover?: BookCover;
 }): ResolvedBookVisual {
   const { id, title, words, indexInBay, bayLength, override, placement } = input;
-  const hash = hashString(id);
+  const hash = bookSeed(id, input.binding);
+  const rule = ruleFor(input.binding, input.category ?? '');
+  const locked = override?.locked;
 
   let tilt: BookTilt;
   if (override?.tilt !== undefined) {
@@ -228,14 +240,22 @@ export function resolveBookVisual(input: {
     widthUnits = Math.max(42, Math.min(72, placement.thickness * 22));
     widthKind = widthUnits < 50 ? 'slim' : widthUnits < 62 ? 'normal' : 'thick';
   } else {
-    widthKind = words >= 1800 ? 'thick' : words < 450 ? 'slim' : 'normal';
+    widthKind = rule.width ?? (words >= 1800 ? 'thick' : words < 450 ? 'slim' : 'normal');
     const jitter = (hash % 5) - 2;
-    widthUnits = WIDTH_PRESET_UNITS[widthKind] + jitter;
+    widthUnits = words > 5000 && !rule.width ? 72 : WIDTH_PRESET_UNITS[widthKind] + jitter;
   }
 
   // 同一篇文章换格或改分类后仍保留原来的纸色。
   const papers: BookTone[] = ['xuan', 'xuan', 'zhe', 'xuan', 'dai', 'zhe', 'xuan', 'yanzhi'];
-  const tone = override?.tone ?? papers[hash % papers.length];
+  const tone = locked?.tone ?? override?.tone ?? rule.tone ?? papers[hash % papers.length];
+  const trim = locked?.trim ?? override?.trim ?? (placement?.band !== undefined
+    ? (placement.band ? 'lines' : 'plain') : rule.trim ?? (hash % 3 !== 1 ? 'lines' : 'plain'));
+  if (locked) {
+    heightPct = locked.heightPct;
+    widthUnits = locked.widthUnits;
+    heightKind = heightPct < 76 ? 'short' : heightPct < 86 ? 'medium' : 'tall';
+    widthKind = widthUnits < 50 ? 'slim' : widthUnits < 62 ? 'normal' : 'thick';
+  }
 
   const chars = [...title];
   const slip = chars.length > 16 ? chars.slice(0, 15).join('') + '…' : title;
@@ -252,8 +272,8 @@ export function resolveBookVisual(input: {
     widthKind,
     widthUnits,
     tone,
-    cover: override?.cover ?? input.cover,
-    band: placement?.band ?? hash % 3 !== 1,
+    cover: locked ? locked.cover : override?.cover ?? input.cover ?? heroCover(rule, input.hero, input.heroFocus),
+    trim, band: trim !== 'plain', featured: input.featured,
     stitches: 4,
     slip,
     charUnits,

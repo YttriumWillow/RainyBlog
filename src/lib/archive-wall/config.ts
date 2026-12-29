@@ -32,7 +32,13 @@ const bookCover = z.union([
     focus: z.number().int().min(0).max(100).optional(),
   }),
 ]);
+const trimSchema = z.enum(['plain','lines','diamond']);
 export const shelfBookConfigSchema = z.object({
+  trim: trimSchema.optional(),
+  locked: z.object({
+    tone: z.enum(BOOK_TONES), heightPct: z.number().min(59).max(92), widthUnits: z.number().min(42).max(72),
+    trim: trimSchema, cover: bookCover.optional(),
+  }).optional(),
   tilt: z.enum(BOOK_TILTS).optional(),
   height: z.enum(BOOK_HEIGHTS).optional(),
   width: z.enum(BOOK_WIDTHS).optional(),
@@ -141,6 +147,8 @@ export function sanitizeShelfDisplayConfig(input: ShelfDisplayConfig): ShelfDisp
     if (item.tilt !== undefined) next.tilt = item.tilt;
     if (item.height !== undefined) next.height = item.height;
     if (item.width !== undefined) next.width = item.width;
+    if (item.locked) next.locked = item.locked;
+    if (item.trim) next.trim = item.trim;
     if (item.tone !== undefined) next.tone = item.tone;
     if (item.cover !== undefined) next.cover = item.cover;
     if (Object.keys(next).length > 0) books[cleanId] = next;

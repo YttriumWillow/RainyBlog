@@ -5,6 +5,7 @@ import {
   BOARD_THICKNESS, TIER_HEIGHT, layoutBayItems, layoutShelfBays, splitBays,
   type BayLayout, type Fitting, type SceneryCell,
 } from './path';
+import type { Binding } from './binding';
 import type { BookPlacement } from '../shelf/types';
 import { spineType } from './lettering';
 
@@ -15,11 +16,15 @@ export interface ShelfEntry {
   date: string;
   words: number;
   placement?: BookPlacement;
+  hero?: string;
+  heroFocus?: number;
+  featured?: boolean;
   cover?: BookCover;
 }
 
 export interface ShelfSource {
   entries: ShelfEntry[];
+  binding?: Binding;
   categories: string[];
   order: Record<string, string[]>;
 }
@@ -58,21 +63,22 @@ export function arrangeLibrary(source: ShelfSource, config: ShelfDisplayConfig) 
     if (sort === 'title') entries.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN', { numeric: true }));
     if (sort === 'words') entries.sort((a, b) => b.words - a.words);
     if (sort === 'date') entries.sort((a, b) => b.date.localeCompare(a.date));
-    const parts = splitBays(entries);
+    const parts = splitBays(entries, source.binding?.density);
     return parts.map((items, part) => {
       const bayKey = makeBayKey(category, part);
       const bayIndex = index++;
       const volumes = items.map((entry, i) => {
         const visual = resolveBookVisual({
           ...entry, indexInBay: i, bayIndex, bayLength: items.length,
-          override: config.books[entry.id],
+          binding: source.binding, override: Object.hasOwn(config.books, entry.id) ? config.books[entry.id] : undefined,
         });
         return { entry, visual };
       });
       const fitted = decorations.get(bayKey) ?? [];
-      const auto = Boolean(config.autoDecor && !fitted.length && !quiet.has(bayKey));
+      const decor = source.binding?.decor ?? 'mixed';
+      const auto = Boolean(decor !== 'none' && config.autoDecor && !fitted.length && !quiet.has(bayKey));
       const ornaments: ShelfDecorItem[] = auto
-        ? [{ id: 'auto', bayKey, position: 'right', kind: accentObjects[bayIndex % accentObjects.length] }]
+        ? [{ id: 'auto', bayKey, position: 'right', kind: decor === 'none' || decor === 'mixed' ? accentObjects[bayIndex % accentObjects.length] : decor }]
         : fitted;
       const layout = layoutBayItems(volumes.map(v => v.visual), ornaments);
       return {
@@ -86,7 +92,7 @@ export function arrangeLibrary(source: ShelfSource, config: ShelfDisplayConfig) 
 
 export type ShelfBay = ReturnType<typeof arrangeLibrary>['bays'][number];
 export type ShelfItems = ShelfBay['layout'];
-export type BookLabel = { id: string; title: string; tone: BookTone; band: boolean; cover?: BookCover };
+export type BookLabel = { id: string; title: string; tone: BookTone; band: boolean; diamond?: boolean; featured?: boolean; cover?: BookCover };
 export type SceneBay = BayLayout & ShelfItems & {
   category: string;
   labels: BookLabel[];
@@ -104,6 +110,7 @@ export function makeScene(shelf: ShelfBay[]): SceneModel {
       ...bay, ...shelf[i].layout, category: shelf[i].category,
       labels: shelf[i].volumes.map(({ entry, visual }) => ({
         id: entry.id, title: entry.title, tone: visual.tone, band: visual.band, cover: visual.cover,
+        diamond: visual.trim === 'diamond' || undefined, featured: visual.featured || undefined,
       })),
     })),
   };

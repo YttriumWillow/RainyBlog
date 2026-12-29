@@ -26,7 +26,7 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
 ---
 
 <CoverPrint />
-<section class="archive-wall" data-archive-wall aria-label="书架"
+<section class="archive-wall" data-archive-wall data-camera-speed={source.binding?.speed} aria-label="书架"
   style={`--steps:${bays.length > 1 ? bays.length - 1 + .28 : 0}`}>
   {firstBay ? (
     <div class="shelf-stage">
@@ -73,6 +73,7 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
                   const focus = visual.cover?.fit === 'contain' ? 50 : visual.cover?.focus ?? 50;
                   return (
                     <a class="shelf-book flat-book" href={postUrl(post)} data-book={post.id}
+                      data-diamond={visual.trim === 'diamond' || undefined} data-featured={visual.featured || undefined}
                       data-tone={visual.tone} data-tilt={visual.tilt} data-band={visual.band || undefined} style={style}
                       aria-label={title} title={title} data-keywords={[category, ...tags, post.id].join(' ')}>
                       {columns.map(line => <span>{line}</span>)}

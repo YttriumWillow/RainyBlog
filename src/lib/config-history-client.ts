@@ -55,6 +55,9 @@ document.querySelectorAll<HTMLDetailsElement>('[data-config-history]').forEach(r
         books?: Record<string, unknown>;
         decors?: unknown[];
         categories?: string[];
+        nav?: unknown[];
+        pages?: unknown[];
+        title?: string;
       };
       if (root.dataset.configHistory === 'gallery' && Array.isArray(value?.items)) {
         summary.textContent = `共 ${value.items.length} 张，${value.items.filter(i => i.featured).length} 张精选。\n` +
@@ -62,6 +65,8 @@ document.querySelectorAll<HTMLDetailsElement>('[data-config-history]').forEach(r
       } else if (root.dataset.configHistory === 'shelf-display' && value && typeof value === 'object') {
         summary.textContent = `自定义书目 ${Object.keys(value.books ?? {}).length} 本，摆件 ${value.decors?.length ?? 0} 件。` +
           (value.categories?.length ? ' 分类顺序：' + value.categories.join('、') : '');
+      } else if (root.dataset.configHistory === 'settings' && value) {
+        summary.textContent = (value.title || '默认设置') + ' · ' + (value.nav?.length ?? 0) + ' 个导航入口 · ' + (value.pages?.length ?? 0) + ' 个自定义页面';
       } else summary.textContent = '';
       json.textContent = JSON.stringify(value, null, 2);
       preview.hidden = false;

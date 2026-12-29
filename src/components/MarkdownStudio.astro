@@ -1,0 +1,48 @@
+---
+import '../styles/studio.css';
+interface Props { body: string }
+const { body } = Astro.props;
+---
+<section class="markdown-studio" data-studio aria-label="正文编辑器">
+  <div class="studio-heading"><strong>正文</strong><span data-studio-count></span></div>
+  <div class="studio-tools" data-studio-tools hidden>
+    <div class="studio-group" aria-label="插入内容">
+      <button type="button" data-studio-command="heading">标题</button>
+      <button type="button" data-studio-command="bold" title="粗体 Ctrl/⌘ B">粗体</button>
+      <button type="button" data-studio-command="italic" title="斜体 Ctrl/⌘ I">斜体</button>
+      <button type="button" data-studio-command="link" title="链接 Ctrl/⌘ K">链接</button>
+      <button type="button" data-studio-command="quote">引用</button>
+      <button type="button" data-studio-command="formula">公式</button>
+      <button type="button" data-studio-command="table">表格</button>
+      <button type="button" data-studio-command="code">代码块</button>
+      <button type="button" data-studio-command="callout">提示块</button>
+      <button type="button" data-studio-command="footnote">脚注</button>
+      <button type="button" data-studio-command="todo">待办</button>
+    </div>
+    <div class="studio-group">
+      <button type="button" data-studio-upload>插入图片</button>
+      <input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" data-upload hidden />
+      <button type="button" data-studio-media>媒体库</button>
+      <button type="button" data-preview>刷新预览</button>
+    </div>
+    <div class="studio-group" aria-label="编辑视图">
+      <button type="button" data-studio-mode="source" aria-pressed="true">源码</button>
+      <button type="button" data-studio-mode="preview" aria-pressed="false">预览</button>
+      <button type="button" data-studio-mode="split" aria-pressed="false">分栏</button>
+      <button type="button" data-studio-focus aria-pressed="false">沉浸写作</button>
+      <button type="button" data-studio-typewriter aria-pressed="false">打字机</button>
+    </div>
+  </div>
+  <div class="studio-panes">
+    <div class="studio-source">
+      <textarea name="body" rows="22" data-body aria-label="正文 Markdown">{body}</textarea>
+      <div data-studio-editor hidden></div>
+      <div class="studio-menu" data-studio-menu hidden></div>
+    </div>
+    <div class="admin-preview prose" data-preview-box hidden></div>
+  </div>
+  <span class="admin-status" data-form-status role="status" aria-live="polite"></span>
+</section>
+<script>
+  import '../lib/admin/studio';
+</script>

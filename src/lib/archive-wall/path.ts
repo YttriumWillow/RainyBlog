@@ -29,8 +29,8 @@ export function cameraAt(progress: number) {
 }
 
 // Balance the last pair of bays so that e.g. six articles become 3 + 3.
-export function splitBays<T>(books: T[]) {
-  const count = Math.ceil(books.length / 5);
+export function splitBays<T>(books: T[], capacity = 5) {
+  const count = Math.ceil(books.length / capacity);
   return Array.from({ length: count }, (_, i) =>
     books.slice(Math.ceil((i * books.length) / count), Math.ceil(((i + 1) * books.length) / count)),
   );

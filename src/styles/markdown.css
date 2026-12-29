@@ -115,3 +115,41 @@
   [data-code-tools] .markdown-code__actions, .markdown-code__bar::after { display: none; }
   .markdown-code details::details-content { content-visibility: visible; }
 }
+
+/* 代码行与差异保留文字标记，颜色仅作辅助。 */
+.prose .markdown-code .line { display: inline-block; min-width: 100%; }
+.prose .markdown-code .line[data-line]::before {
+  content: attr(data-line);
+  display: inline-block;
+  width: 3em;
+  margin-right: .8em;
+  text-align: right;
+  color: var(--ink-2);
+  opacity: .7;
+  user-select: none;
+}
+.prose .markdown-code .line.highlighted { background: color-mix(in srgb, #c69c48 20%, transparent); }
+.prose .markdown-code .line.diff-add { background: color-mix(in srgb, #36845b 17%, transparent); }
+.prose .markdown-code .line.diff-remove { background: color-mix(in srgb, #b94b49 17%, transparent); }
+.prose .markdown-code-group { margin: 1.6em 0; border: 1px solid var(--rule); }
+.prose .markdown-code-group .markdown-code { margin: 0; border: 0; }
+.markdown-code-tabs { display: flex; gap: .25rem; overflow-x: auto; border-bottom: 1px solid var(--rule); }
+.markdown-code-tabs button { padding: .55rem .9rem; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.markdown-code-tabs button[aria-selected="true"] { color: var(--accent-ink); box-shadow: inset 0 -2px var(--accent); }
+.markdown-code-group [hidden] { display: none !important; }
+.markdown-diagram__output { display: none; overflow: auto; padding: 1rem; }
+.markdown-diagram--ready .markdown-diagram__output { display: block; }
+.markdown-diagram--ready > details, .markdown-diagram--ready > .markdown-code__actions { display: none; }
+.markdown-diagram__image svg { max-width: 100%; height: auto; }
+.prose img[data-lightbox] { cursor: zoom-in; }
+.prose img[data-lightbox]:focus-visible, .markdown-code-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.markdown-lightbox { position: fixed; inset: 0; margin: auto; max-width: min(96vw, 100rem); max-height: 96vh; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); padding: 1rem; }
+.markdown-lightbox::backdrop { background: #161616b8; }
+.markdown-lightbox button { display: block; margin-left: auto; cursor: pointer; padding: .4rem .7rem; }
+.markdown-lightbox figure { margin: 0; text-align: center; }
+.markdown-lightbox img { display: block; max-width: 90vw; max-height: 76vh; object-fit: contain; margin: auto; }
+.markdown-lightbox figcaption { padding: .5rem; overflow-wrap: anywhere; }
+.prose .contains-task-list { list-style: none; padding-inline-start: 1.4em; }
+.prose .task-list-item input { accent-color: var(--accent); margin-inline: -1.2em .45em; }
+.prose .footnotes { border-top: 1px solid var(--rule); margin-top: 2em; font-size: .9em; }
+.prose [data-footnote-ref], .prose [data-footnote-backref] { color: var(--accent-ink); }

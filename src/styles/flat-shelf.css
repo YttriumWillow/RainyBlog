@@ -101,6 +101,22 @@
   opacity: .6;
 }
 .flat-book[data-band]::after { inset: auto 0 5%; }
+.flat-book[data-diamond]::before, .flat-book[data-diamond]::after {
+  display: grid;
+  place-content: center;
+  height: 1.5cqw;
+  content: '◈';
+  line-height: 1;
+  border: 0;
+  font-size: 1.75cqw;
+  background: linear-gradient(currentColor,currentColor) left center/32% .12cqw no-repeat,
+              linear-gradient(currentColor,currentColor) right center/32% .12cqw no-repeat;
+}
+.flat-book[data-featured] {
+  background: radial-gradient(circle at 50% 97.5%, var(--stamp, var(--accent)) .34cqw, transparent .4cqw),
+              linear-gradient(90deg, #0001, transparent 14% 84%, #0001), var(--jacket);
+}
+.flat-book[data-tone="jiang"] { --stamp: var(--on-crimson); }
 .flat-book > span {
   writing-mode: vertical-rl;
   font: 600 var(--size)/1.16 var(--font-serif);

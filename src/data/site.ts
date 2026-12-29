@@ -2,6 +2,8 @@
  * 站点配置：默认配置 + 可选的 <CONTENT_DIR>/site.json（按请求合并，无需构建）。
  */
 import { readFile, stat } from 'node:fs/promises';
+import { bindingSchema, customPages, optionalImages, readingSchema, standardReading, validNav, secureLink, type Settings } from '../lib/site-schema';
+import { naturalBinding } from '../lib/archive-wall/binding';
 import { siteConfigPath } from '../lib/content/paths';
 
 export interface SiteNavItem {
@@ -9,7 +11,7 @@ export interface SiteNavItem {
   href: string;
 }
 
-export interface SiteConfig {
+export interface SiteConfig extends Settings {
   title: string;
   tagline: string;
   description: string;
@@ -23,6 +25,8 @@ export interface SiteConfig {
 
 export const defaultSite: SiteConfig = {
   title: 'Rainy Blog',
+  logo: '', avatar: '', contact: '', pages: [],
+  reading: standardReading, binding: naturalBinding,
   tagline: '',
   description: '技术、读书、随笔与生活，都放在同一座书架上。',
   author: '',
@@ -46,13 +50,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function mergeSiteConfig(raw: unknown): SiteConfig {
+export function mergeSiteConfig(raw: unknown): SiteConfig {
   if (!isRecord(raw)) return defaultSite;
 
   const links: SiteConfig['links'] = { ...defaultSite.links };
   if (isRecord(raw.links)) {
     for (const [key, val] of Object.entries(raw.links)) {
-      if (typeof val === 'string') links[key] = val;
+      if (typeof val === 'string' && secureLink(val) && !['__proto__','constructor','prototype'].includes(key)) links[key] = val;
     }
   }
 
@@ -60,7 +64,7 @@ function mergeSiteConfig(raw: unknown): SiteConfig {
   if (Array.isArray(raw.nav)) {
     const valid = raw.nav.filter(
       (item): item is SiteNavItem =>
-        isRecord(item) && typeof item.label === 'string' && typeof item.href === 'string',
+        isRecord(item) && typeof item.label === 'string' && typeof item.href === 'string' && validNav(item.href),
     );
     // 旧 site.json 可能保留了两个入口。只合并默认路径，保留自定义链接和顺序。
     const hasArchive = valid.some(item => /^\/archive\/?$/.test(item.href));
@@ -83,6 +87,10 @@ function mergeSiteConfig(raw: unknown): SiteConfig {
     author: typeof raw.author === 'string' && raw.author.trim() ? raw.author : defaultSite.author,
     links,
     nav,
+    ...optionalImages.parse(raw),
+    pages: customPages.catch([]).parse(raw.pages),
+    reading: readingSchema.catch(standardReading).parse(raw.reading),
+    binding: bindingSchema.catch(naturalBinding).parse(raw.binding),
   };
 }
 

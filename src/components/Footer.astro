@@ -5,6 +5,9 @@ import { adminEnabled } from '../lib/auth/guard';
 const site = await loadSiteConfig();
 const showAdmin = adminEnabled();
 const year = new Date().getFullYear();
+const contact = site.contact?.trim() ?? '';
+const contactHref = /^https:\/\/[^\s]+$/i.test(contact) ? contact :
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) ? 'mailto:' + contact : '';
 ---
 
 <footer class="site-footer">
@@ -13,6 +16,7 @@ const year = new Date().getFullYear();
       <span>© {year} {site.author || site.title}</span>
     </span>
     <span class="site-footer__spacer"></span>
+    {contactHref && <a href={contactHref} rel="me noopener">联系作者</a>}
     {
       site.links.github && (
         <a href={site.links.github} rel="me noopener" target="_blank">

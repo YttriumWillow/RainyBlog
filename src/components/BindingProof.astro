@@ -1,0 +1,23 @@
+---
+import { getPublishedPosts } from '../lib/posts';
+import { loadLibrary } from '../lib/archive-wall/source';
+import '../styles/binding-proof.css';
+interface Props { postId?: string }
+const { postId } = Astro.props;
+const { source, config } = await loadLibrary(await getPublishedPosts());
+const data = JSON.stringify({ postId, source, config }).replaceAll('<', String.fromCharCode(92) + 'u003c');
+---
+<details class="binding-proof" data-binding-proof>
+  <summary>书封与书脊样张</summary>
+  <p>随标题、分类、头图和正文长度更新。手动装帧可在书架管理中调整。</p>
+  <div class="binding-proof-samples" data-binding-samples>
+    <div><div class="binding-proof-cover" data-binding-cover></div><span>书封</span></div>
+    <div><div class="binding-proof-spine" data-binding-spine></div><span>书脊</span></div>
+  </div>
+  <p data-binding-status role="status" aria-live="polite"></p>
+  <a href="/shelf-admin/">打开书架管理</a>
+  <script type="application/json" data-binding-data set:html={data}></script>
+</details>
+<script>
+  import '../lib/admin/binding-proof';
+</script>

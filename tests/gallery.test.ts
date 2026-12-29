@@ -126,7 +126,9 @@ describe('管理画廊及原图', () => {
     const { revision } = await readGallery();
     const data = await image().png().toBuffer();
     const a = (await (await uploadFile(data, 'a.png')).json()).url;
-    const b = (await (await uploadFile(data, 'b.png')).json()).url;
+    const duplicate = await (await uploadFile(data, 'repeat.png')).json();
+    expect(duplicate).toMatchObject({url:a,duplicate:true});
+    const b = (await (await uploadFile(await image().resize(200).png().toBuffer(), 'b.png')).json()).url;
     const items = [photo(b, false), photo(a)];
     const saved = await Promise.all([POST(context({ items, revision })), POST(context({ items, revision }))]);
     expect(saved.map(r => r.status).sort()).toEqual([200, 409]);

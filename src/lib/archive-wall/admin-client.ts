@@ -3,6 +3,7 @@ import {
 } from './display';
 import { arrangeLibrary, fittingStyle, flatSpine, flatStyle, makeScene, type ShelfBay, type ShelfSource } from './library';
 import type { mountScene } from './scene3d';
+import { followRules, pinBinding } from './binding';
 import { coverPicker } from './cover-picker';
 import { loadSpineFont } from './lettering';
 
@@ -236,6 +237,8 @@ function mountShelfAdmin(container: HTMLElement) {
       b.dataset.tone = visual.tone;
       b.dataset.tilt = visual.tilt;
       b.toggleAttribute('data-band', visual.band);
+      b.toggleAttribute('data-diamond', visual.trim === 'diamond');
+      b.toggleAttribute('data-featured', !!visual.featured);
       for (const column of columns) {
         const spine = document.createElement('span');
         spine.textContent = column;
@@ -361,10 +364,17 @@ function mountShelfAdmin(container: HTMLElement) {
     const override = state.books[active.id] ?? {};
     covers.render(active.id, active.title, current.layout.books[current.volumes.indexOf(volume)].height,
       volume.visual.tone, volume.visual.cover, Boolean(override.cover));
-    act('book-reset').disabled = Object.keys(override).length === 0;
+    const locked = !!override.locked;
+    act('lock').setAttribute('aria-pressed',String(locked));
+    act('lock').textContent = locked ? '解锁装帧' : '锁定装帧';
+    get('[data-lock-hint]').textContent = locked ? '已锁定纸色、纹饰、尺寸和封面。解锁后恢复原来的配置。' :
+      '批量套用保留封面、摆放和锁定项，保存陈列后生效。';
+    get<HTMLButtonElement>('[data-cover-open]').disabled = get<HTMLButtonElement>('[data-cover-reset]').disabled = locked;
+    act('book-reset').disabled = locked || Object.keys(override).length === 0;
     for (const field of fields) {
       const key = field.dataset.field as keyof ShelfBookConfig;
       for (const b of field.querySelectorAll<HTMLButtonElement>('[data-value]')) {
+        b.disabled = locked && key !== 'tilt';
         b.setAttribute('aria-pressed', String(b.dataset.value === (override[key] ?? '')));
       }
     }
@@ -399,6 +409,20 @@ function mountShelfAdmin(container: HTMLElement) {
     state.decors.push(...createDefaultShelfDisplayConfig().decors.filter(d => d.bayKey === key));
   });
   auto.onchange = () => change(() => { state.autoDecor = auto.checked; });
+  act('lock').onclick = () => change(() => {
+    const book = { ...state.books[active.id] };
+    if (book.locked) delete book.locked;
+    else book.locked = pinBinding(current.volumes.find(v => v.entry.id === active.id)!.visual);
+    if (Object.keys(book).length) state.books[active.id] = book;
+    else delete state.books[active.id];
+  });
+  act('follow').onclick = () => {
+    const next = followRules(state.books, categoryIds);
+    const count = categoryIds.filter(id => JSON.stringify(next[id]) !== JSON.stringify(state.books[id])).length;
+    if (!count) return notify('本分类已按规则装帧，锁定的书保持原样。');
+    change(() => { state.books = next; });
+    notify('已为 ' + count + ' 本书预览自动装帧，可撤销。');
+  };
   act('book-reset').onclick = () => change(() => { delete state.books[active.id]; });
   act('prev').onclick = () => selectBay(current.index - 1);
   act('next').onclick = () => selectBay(current.index + 1);
@@ -440,7 +464,10 @@ function mountShelfAdmin(container: HTMLElement) {
   act('undo').onclick = () => step(undo, redo);
   act('redo').onclick = () => step(redo, undo);
   act('reset').onclick = () => {
-    change(() => { state = createDefaultShelfDisplayConfig(); });
+    change(() => {
+      const kept = Object.entries(state.books).filter(([,book]) => book.locked);
+      state = { ...createDefaultShelfDisplayConfig(), books: Object.fromEntries(kept) };
+    });
     notify('已恢复默认预览。可以撤销，保存后才会更新首页。');
   };
   act('save').onclick = async () => {

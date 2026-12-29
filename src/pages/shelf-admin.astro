@@ -24,6 +24,7 @@ const fields = [
   { key: 'tilt', label: '摆放', values: BOOK_TILTS, labels: ['左倾', '直立', '右倾', '平放'] },
   { key: 'height', label: '高度', values: BOOK_HEIGHTS, labels: ['矮', '中', '高'] },
   { key: 'width', label: '厚度', values: BOOK_WIDTHS, labels: ['薄', '中', '厚'] },
+  { key: 'trim', label: '纹饰', values: ['plain','lines','diamond'], labels: ['留白','双线','菱纹'] },
   { key: 'tone', label: '纸色', values: BOOK_TONES, labels: BOOK_TONES.map(t => TONE_LABELS[t]) },
 ];
 ---
@@ -52,7 +53,7 @@ const fields = [
     ) : (
       <>
         <noscript>请启用 JavaScript 以调整书架。</noscript>
-        <p class="sa-guide">发布文章后自动按分类上架，每格最多五本。点书可改外观，拖动书脊或目录中的标题可在分类内调整顺序。</p>
+        <p class="sa-guide">发布文章后自动按分类上架，每格最多 {source.binding?.density ?? 5} 本。<a href="/admin/settings/#binding">调整自动装帧</a>。点书可改外观，拖动书脊或目录中的标题可在分类内调整顺序。</p>
         <div class="sa-workspace" data-panel="library">
           <div class="sa-tabs" role="group" aria-label="编辑区域">
             <button type="button" data-panel-link="library" aria-pressed="true">书目</button>
@@ -137,6 +138,11 @@ const fields = [
               <a data-edit target="_blank" rel="noopener">编辑文章 ↗</a>
               <a data-locate target="_blank" rel="noopener">查看已保存的书架 ↗</a>
             </div>
+            <div class="sa-row">
+              <button type="button" data-act="lock" aria-pressed="false">锁定装帧</button>
+              <button type="button" data-act="follow">本分类套用规则</button>
+            </div>
+            <small data-lock-hint>锁定后保留当前外观。批量套用保留封面、摆放和锁定项。</small>
             <CoverPicker />
             {fields.map(({ key, label, values, labels }) => (
               <fieldset data-field={key}>

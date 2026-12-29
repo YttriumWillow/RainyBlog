@@ -4,7 +4,7 @@ import path from 'node:path';
 import { atomicWrite } from './content/files';
 import { historyRootDir } from './content/paths';
 
-export type ConfigHistoryKind = 'shelf-display' | 'gallery';
+export type ConfigHistoryKind = 'shelf-display' | 'gallery' | 'settings';
 export type ConfigSnapshot = { id: string; createdAt: string; reason: 'save' | 'restore'; value: unknown };
 const idPattern = /^\d{13}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

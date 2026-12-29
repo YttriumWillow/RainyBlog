@@ -1,7 +1,10 @@
 ---
 import 'katex/dist/katex.min.css';
 import '../styles/markdown.css';
+import BindingProof from './BindingProof.astro';
 import HeroPicker from './HeroPicker.astro';
+import MarkdownStudio from './MarkdownStudio.astro';
+import PhotoBrowser from './PhotoBrowser.astro';
 import { readSession } from '../lib/auth/guard';
 import { digest } from '../lib/content/working';
 import type { PostFormValues } from '../lib/admin/form';
@@ -110,26 +113,13 @@ const recoveryKey = digest(JSON.stringify([Astro.url.host, account, postId ?? nu
   </div>
   <small class="admin-note">定时留空时立即发布。若文章日期在未来，则当天零点发布。存为草稿会取消预约并保留已有公开版本。上传的图片仍可通过原始链接访问。</small>
 
-  <label class="admin-field">
-    <span>正文</span>
-    <textarea name="body" rows="22" data-body>{values.body}</textarea>
-  </label>
-
-  {/* 预览和传图是渐进增强：有 JS 才能用，没有也不影响保存 */}
-  <div class="admin-tools">
-    <button type="button" data-preview>预览</button>
-    <label class="admin-upload">
-      插入图片
-      <input
-        type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
-        data-upload
-        hidden
-      />
-    </label>
-    <span class="admin-status" data-form-status role="status" aria-live="polite"></span>
-  </div>
-  <div class="admin-preview prose" data-preview-box hidden></div>
+  <BindingProof postId={postId} />
+  <MarkdownStudio body={values.body} />
+  <dialog class="media-dialog studio-library" data-studio-library aria-label="从媒体库插入图片">
+    <header><h2>插入图片</h2><button type="button" aria-label="关闭" data-library-close>×</button></header>
+    <PhotoBrowser />
+    <footer><span>选中图片即可插入光标处。</span><a href="/admin/media/" target="_blank" rel="noopener">管理媒体库 ↗</a></footer>
+  </dialog>
 
   <div class="admin-actions">
     <button type="submit" name="publishMode" value="draft" class="admin-secondary" data-save-draft>
@@ -152,6 +142,17 @@ const recoveryKey = digest(JSON.stringify([Astro.url.host, account, postId ?? nu
   import '../lib/admin/editor';
   import { chinaToday } from '../lib/content/publication';
   const editor = document.querySelector<HTMLFormElement>('[data-post-form]')!;
+  import { photoBrowser } from '../lib/photo-browser';
+  const library = editor.querySelector<HTMLDialogElement>('[data-studio-library]')!;
+  const browser = photoBrowser(library, () => undefined, src => {
+    library.close();
+    editor.querySelector('[data-body]')!.dispatchEvent(new CustomEvent('rainy:insert', {detail:'![](' + src + ')'}));
+  });
+  editor.querySelector('[data-studio-media]')?.addEventListener('click', () => {
+    library.showModal();
+    void browser.show('uploads');
+  });
+  library.querySelector('[data-library-close]')?.addEventListener('click', () => library.close());
   const publish = editor.querySelector<HTMLButtonElement>('[data-save-publish]')!;
   const updateLabel = () => {
     const when = editor.querySelector<HTMLInputElement>('[name="publishAt"]')!.value;

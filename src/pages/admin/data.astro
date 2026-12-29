@@ -1,12 +1,13 @@
 ---
 import AdminNav from '../../components/AdminNav.astro';
 import Base from '../../layouts/Base.astro';
-import { listBackups } from '../../../scripts/content-store.mjs';
+import { listBackups, listEdits } from '../../../scripts/content-store.mjs';
 import { siteStore } from '../../lib/content/backup';
 import { formatTime } from '../../lib/admin/timeline';
 import '../../styles/admin.css';
 
-const backups = await listBackups(siteStore());
+const [backups, edits] = await Promise.all([listBackups(siteStore()),listEdits(siteStore())]);
+const kind = (file:string) => file.includes('-taxonomy-') ? '分类与标签' : file.includes('-media-') ? '媒体库' : '撤销操作';
 const label = (file: string) => formatTime(Number(file.split('-')[0]));
 ---
 <Base title="数据管理" noindex>
@@ -18,6 +19,23 @@ const label = (file: string) => formatTime(Number(file.split('-')[0]));
       <p>包含文章、独立改稿、上传图片、馆藏、画廊、书架陈列、站点配置、历史版本和回收站。账号凭据、环境变量、浏览器临时备份和应用代码不在包内。</p>
       <a class="admin-primary" href="/api/admin/backup/" download>下载当前备份 ↓</a>
       <small class="admin-note">文件未经加密，可能包含私密内容，请妥善保管。在线打包最多 48 MiB 原始内容。</small>
+    </section>
+    <section class="admin-panel" id="edits">
+      <h2>撤销批量操作</h2>
+      <p>只恢复这次改动涉及的文件。如果文件后来又有更新，系统会停止撤销。撤销本身也会生成一条记录。</p>
+      {edits.length === 0 ? <p>尚未操作媒体库或批量调整分类与标签。</p> : (
+        <form class="admin-form" data-edits>
+          <label class="admin-field"><span>选择操作</span>
+            <select name="edit">{edits.map(id=><option value={id}>{label(id)} · {kind(id)}</option>)}</select>
+          </label>
+          <div class="admin-actions"><button type="submit" class="admin-secondary">预览撤销</button></div>
+          <output role="status" data-edit-message></output>
+          <div hidden data-edit-review>
+            <ul data-edit-changes></ul>
+            <button type="button" class="admin-primary" data-edit-apply>确认撤销以上变更</button>
+          </div>
+        </form>
+      )}
     </section>
     <section class="admin-panel">
       <h2>恢复与迁移</h2>
@@ -59,6 +77,53 @@ const label = (file: string) => formatTime(Number(file.split('-')[0]));
     </section>
   </div>
 </Base>
+
+<script>
+  const edits = document.querySelector<HTMLFormElement>('[data-edits]');
+  if (edits) {
+    const select = edits.querySelector('select')!;
+    const box = edits.querySelector<HTMLElement>('[data-edit-review]')!;
+    const message = edits.querySelector<HTMLElement>('[data-edit-message]')!;
+    const list = edits.querySelector<HTMLElement>('[data-edit-changes]')!;
+    const apply = edits.querySelector<HTMLButtonElement>('[data-edit-apply]')!;
+    const preview = edits.querySelector<HTMLButtonElement>('[type=submit]')!;
+    let plan: { current: string; target:string } | null = null;
+    select.onchange = () => { box.hidden = true; message.textContent = ''; plan = null; };
+    async function send(commit: boolean) {
+      if (preview.disabled || (commit && !plan)) return;
+      select.disabled = apply.disabled = preview.disabled = true;
+      message.textContent = '正在核对文件…';
+      try {
+        const response = await fetch('/api/admin/undo/', {
+          method: 'POST', headers: { 'content-type':'application/json' },
+          body: JSON.stringify({ action:commit?'apply':'preview',input:{id:select.value},confirm:commit,
+            current:plan?.current,target:plan?.target }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || '撤销失败。');
+        if (commit) {
+          message.textContent = '已撤销本次改动。';
+          location.reload();
+          return;
+        }
+        plan = result;
+        list.replaceChildren();
+        for (const change of result.changes) {
+          const li = document.createElement('li');
+          li.textContent = (change.action==='add'?'恢复':change.action==='remove'?'移除':'更新') + ' · ' + change.name;
+          list.append(li);
+        }
+        message.textContent = '将变更 ' + result.count + ' 个文件。';
+        box.hidden = !result.count;
+      } catch(error) {
+        plan = null; box.hidden = true;
+        message.textContent = (error as Error).message;
+      } finally { select.disabled = apply.disabled = preview.disabled = false; }
+    }
+    edits.onsubmit = event => { event.preventDefault(); void send(false); };
+    apply.onclick = () => void send(true);
+  }
+</script>
 
 <style>
   .data header { margin: 1rem 0 2rem; }

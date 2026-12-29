@@ -30,7 +30,7 @@ export const DEFAULT_APP_DIR = '/var/www/blog-src';
 export const DEFAULT_SERVICE = 'blog';
 
 /** 内容同步允许的顶层条目（白名单）。.history/ 从来不在其中 */
-export const OPTIONAL_CONFIG_FILES = ['shelf-layout.json', 'shelf-display.json', 'gallery.json'];
+export const OPTIONAL_CONFIG_FILES = ['shelf-layout.json', 'shelf-display.json', 'gallery.json', 'media.json'];
 export const CONTENT_ENTRIES = ['posts', 'uploads', 'working', 'artwork', 'site.json', 'featured.json', ...OPTIONAL_CONFIG_FILES];
 /** 代码发布包含的条目 */
 export const CODE_ENTRIES = ['dist', 'package.json', 'package-lock.json'];

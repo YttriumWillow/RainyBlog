@@ -183,7 +183,7 @@ export class Drawing {
     }
     this.group.scale.setScalar(SKETCH_SCALE);
   }
-  volume(w: number, h: number, { id, tone, title, band }: BookLabel, flat: boolean) {
+  volume(w: number, h: number, { id, tone, title, band, diamond, featured }: BookLabel, flat: boolean) {
     const d = BOOK_DEPTH, r = w / 2, b = d / 2;
     const paper = tone === 'jiang' ? 'reverse' : 'ink';
     // 两块封皮包住微微内缩的书芯。独立画外轮廓，避免书脊接缝产生多重黑线。
@@ -212,7 +212,8 @@ export class Drawing {
       pages.push(x,y-2.9,-b+4, x,y-2.9,b-4, x,-y+2.9,-b+4, x,-y+2.9,b-4);
     }
     this.line(pages, this.group, 'fine', .65);
-    this.ink(spineInk(title, w, h, band, flat), paper, w, h, [0,0,b+.35]);
+    if (featured) this.solid(new T.CircleGeometry(2.25, 20), [0,-y+6,b+.56], tone === 'jiang' ? 'reverse' : 'accent', false);
+    this.ink(spineInk(title, w, h, band, flat, diamond), paper, w, h, [0,0,b+.35]);
     // 只在取书时印制大封面，避免为整架书创建高分辨率纹理。
     let cover: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial> | undefined;
     let frame: typeof cover;

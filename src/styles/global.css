@@ -786,7 +786,9 @@ main#main:focus { outline: none; }
 
 /* 正文排版 */
 .prose {
-  font-family: var(--font-sans);
+  font-family: var(--read-font, var(--font-sans));
+  font-size: var(--read-size, inherit);
+  line-height: var(--read-leading, 1.8);
   overflow-wrap: break-word;
 }
 

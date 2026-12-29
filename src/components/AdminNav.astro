@@ -8,6 +8,9 @@ const path = Astro.url.pathname;
   <a href="/admin/#trash-panel">回收站</a>
   <a href="/shelf-admin/" aria-current={path === '/shelf-admin/' ? 'page' : undefined}>书架管理</a>
   <a href="/admin/gallery/" aria-current={path === '/admin/gallery/' ? 'page' : undefined}>精选画廊</a>
+  <a href="/admin/media/" aria-current={path === '/admin/media/' ? 'page' : undefined}>媒体库</a>
+  <a href="/admin/taxonomy/" aria-current={path === '/admin/taxonomy/' ? 'page' : undefined}>分类与标签</a>
+  <a href="/admin/settings/" aria-current={path === '/admin/settings/' ? 'page' : undefined}>设置</a>
   <a href="/admin/data/" aria-current={path === '/admin/data/' ? 'page' : undefined}>数据管理</a>
   <a href="/">回到书架</a>
   {/* 退出登录是一个 POST：只靠 GET 的话，别人可以用一个 <img src> 骗你退出 */}

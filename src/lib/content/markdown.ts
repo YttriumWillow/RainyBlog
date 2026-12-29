@@ -64,8 +64,35 @@ function textOf(node: ElementContent): string {
   return node.type === 'element' ? node.children.map(textOf).join('') : '';
 }
 
+/** 保留围栏元信息，供高亮之后的 HTML 转换使用。 */
+export function remarkCodeMetadata() {
+  return (tree: MdRoot, file: { data: Record<string, unknown> }) => {
+    const blocks: { lang: string; meta: string }[] = [];
+    const visit = (node: MdNode) => {
+      if (node.type === 'code') blocks.push({ lang: node.lang || '', meta: node.meta || '' });
+      if ('children' in node) node.children.forEach(visit);
+    };
+    visit(tree);
+    file.data.rainyCodeBlocks = blocks;
+  };
+}
+
+function highlightedLines(meta: string): Set<number> {
+  const result = new Set<number>();
+  const match = /(?:^|\s)\{([\d,\s-]+)\}/.exec(meta);
+  if (!match) return result;
+  for (const part of match[1].split(',')) {
+    const range = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(part);
+    if (!range) continue;
+    const start = Number(range[1]), end = Number(range[2] || range[1]);
+    for (let n = start; n <= end && n <= 10000; n++) if (n > 0) result.add(n);
+  }
+  return result;
+}
+
 /** 在高亮之后包裹原始 pre。长代码在服务器渲染时就收起，复制按钮独立于 summary。 */
 export function rehypeCodeBlocks() {
+  let index = 0;
   function walk(parent: Root | Element) {
     parent.children.forEach((node, i) => {
       if (node.type !== 'element') return;
@@ -73,6 +100,9 @@ export function rehypeCodeBlocks() {
       const code = node.children.find((child): child is Element => child.type === 'element' && child.tagName === 'code');
       if (!code) return;
       const lang = String(node.properties.dataLanguage || 'text').toLowerCase();
+      const entry = blocks[index++];
+      const meta = entry?.meta || '';
+      const actualLang = entry?.lang.toLowerCase() || lang;
       const language = Object.hasOwn(langNames, lang) ? langNames[lang] : lang;
       const lines = textOf(code).replace(/\n$/, '').split('\n').length;
       const summary: Element = {
@@ -99,11 +129,46 @@ export function rehypeCodeBlocks() {
         children: [wrap, copy],
       };
       parent.children[i] = {
-        type: 'element', tagName: 'div', properties: { className: ['markdown-code'] }, children: [details, actions],
+        type: 'element', tagName: 'div', properties: {
+          className: ['markdown-code'],
+          ...(highlightedLines(meta).size ? { 'data-highlight-lines': [...highlightedLines(meta)].join(',') } : {}),
+          ...(actualLang === 'diff' ? { 'data-code-diff': '' } : {}),
+          ...( /(?:^|\s)group=([\w-]+)/.exec(meta) ? {
+            'data-code-group': /(?:^|\s)group=([\w-]+)/.exec(meta)![1],
+            'data-code-title': /(?:^|\s)title="([^"]+)"/.exec(meta)?.[1] || language,
+          } : {}),
+          ...(actualLang === 'mermaid' ? { 'data-mermaid': '' } : {}),
+        }, children: [details, actions],
       };
     });
+    // 仅合并连续且显式声明相同分组的代码块。
+    for (let i = 0; i < parent.children.length; i++) {
+      const first = parent.children[i];
+      if (first.type !== 'element' || !first.properties['data-code-group']) continue;
+      const group = first.properties['data-code-group'];
+      const members: Element[] = [first];
+      let end = i + 1;
+      while (end < parent.children.length) {
+        let next = end;
+        while (parent.children[next]?.type === 'text' && /^\s*$/.test((parent.children[next] as { value: string }).value)) next++;
+        const candidate = parent.children[next];
+        if (candidate?.type !== 'element' || candidate.properties['data-code-group'] !== group) break;
+        members.push(candidate);
+        end = next + 1;
+      }
+      if (members.length > 1) {
+        parent.children.splice(i, end - i, {
+          type: 'element', tagName: 'div', properties: { className: ['markdown-code-group'], 'data-code-tabs': '' }, children: members,
+        });
+      }
+    }
   }
-  return (tree: Root) => walk(tree);
+  let blocks: { lang: string; meta: string }[] = [];
+  return (tree: Root, file: { data: Record<string, unknown> }) => {
+    blocks = (file.data.rainyCodeBlocks || []) as typeof blocks;
+    index = 0;
+    walk(tree);
+  };
 }
 
 /**
@@ -112,7 +177,7 @@ export function rehypeCodeBlocks() {
  * unified 默认已带 remark-gfm 与 rehype-raw，这里补充数学公式和阅读控件。
  */
 export const markdownProcessor = unified({
-  remarkPlugins: [remarkMath, remarkAlerts],
+  remarkPlugins: [remarkMath, remarkAlerts, remarkCodeMetadata],
   rehypePlugins: [rehypeKatex, rehypeCodeBlocks],
 });
 

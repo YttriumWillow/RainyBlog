@@ -1,0 +1,45 @@
+---
+import PhotoBrowser from './PhotoBrowser.astro';
+import { IMAGE_ACCEPT } from '../lib/images';
+import '../styles/site-fields.css';
+---
+<div class="site-fields" data-site-fields>
+  <section class="site-fields-section">
+    <h2>站点基本信息</h2>
+    <div class="site-fields-grid">
+      <label>站名<input data-field="title" maxlength="100" /></label>
+      <label>签名<input data-field="tagline" maxlength="160" /></label>
+      <label>作者<input data-field="author" maxlength="100" /></label>
+      <label>GitHub 地址<input data-field="github" type="url" placeholder="https://github.com/…" /></label>
+      <label>联系方式<input data-field="contact" placeholder="邮箱或 HTTPS 地址" /></label>
+      <label class="site-fields-wide">站点简介<textarea data-field="description" rows="3"></textarea></label>
+    </div>
+    <div class="site-fields-images">
+      {(['logo','avatar'] as const).map(key => <div class="site-image-field">
+        <label>{key === 'logo' ? 'Logo' : '头像'}<input data-field={key} placeholder="/uploads/… 或 https://…" /></label>
+        <img data-image={key} alt="" hidden referrerpolicy="no-referrer" />
+        <div class="site-fields-actions">
+          <button type="button" data-browse={key}>选择图片</button>
+          <button type="button" data-upload={key}>上传</button>
+          <input type="file" data-file={key} accept={IMAGE_ACCEPT} hidden />
+          <button type="button" data-clear={key}>清除</button>
+        </div>
+      </div>)}
+    </div>
+    <output data-image-status role="status" aria-live="polite"></output>
+  </section>
+  <section class="site-fields-section">
+    <h2>导航</h2><p>调整顺序会同步到站点导航。</p>
+    <div data-nav-list></div>
+    <button type="button" data-nav-add>添加导航</button>
+  </section>
+  <section class="site-fields-section">
+    <h2>自定义页面</h2><p>页面使用 Markdown，地址为 /p/页面标识/。</p>
+    <div data-page-list></div>
+    <button type="button" data-page-add>添加页面</button>
+  </section>
+  <dialog class="media-dialog site-photo-dialog" data-photo-dialog aria-label="选择站点图片">
+    <header><h2>选择图片</h2><button type="button" data-photo-close aria-label="关闭">×</button></header>
+    <PhotoBrowser />
+  </dialog>
+</div>
