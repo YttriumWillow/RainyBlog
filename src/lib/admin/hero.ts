@@ -19,6 +19,8 @@ function mountHero(root: HTMLElement) {
     choose(src);
     dialog.close();
   });
+  const section = root.closest('details');
+  section?.addEventListener('toggle', () => { if (section.open) render(); });
   let timer = 0;
 
   function updateTitle() { get('title').textContent = title.value.trim() || '文章标题'; }
@@ -30,7 +32,7 @@ function mountHero(root: HTMLElement) {
     preview.hidden = position.hidden = true;
     clear.hidden = !src;
     status.textContent = '';
-    if (!src) return;
+    if (!src || (section && !section.open)) return;
     if (!isImageSource(src)) {
       status.textContent = '请填写站内路径或 HTTPS 图片地址。';
       return;
@@ -88,6 +90,7 @@ function mountHero(root: HTMLElement) {
     if (!upload.disabled) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (section) section.open = true;
     status.textContent = '头图还在上传，请完成后再保存。';
     status.scrollIntoView({ block: 'nearest' });
   }, true);

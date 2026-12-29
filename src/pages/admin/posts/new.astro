@@ -1,14 +1,12 @@
 ---
-import AdminNav from '../../../components/AdminNav.astro';
 import PostForm from '../../../components/PostForm.astro';
-import Base from '../../../layouts/Base.astro';
-import { writingCategories } from '../../../lib/posts';
+import Base from '../../../layouts/Admin.astro';
+import { scanPosts } from '../../../lib/content/posts';
 import { afterSave, emptyForm, parsePostForm, readPostForm } from '../../../lib/admin/form';
 import { assertSameOrigin } from '../../../lib/auth/guard';
 import { createArticle } from '../../../lib/content/working';
 import { statusLabel } from '../../../lib/content/publication';
 import ClearSavedDraft from '../../../components/ClearSavedDraft.astro';
-import '../../../styles/admin.css';
 
 let values = emptyForm();
 let errors: string[] = [];
@@ -34,19 +32,18 @@ if (Astro.request.method === 'POST') {
   Astro.response.status = 400;
 }
 
-const categories = await writingCategories();
+const { posts } = await scanPosts();
 ---
 
-<Base title="新建文章" noindex>
-  <div class="admin wrap">
-    <AdminNav />
+<Base title="新建文章">
+  <div class="admin wrap write-page">
     <ClearSavedDraft />
     <h1>新建文章</h1>
     <PostForm
       action="/admin/posts/new/"
       values={values}
       errors={errors}
-      categories={categories}
+      posts={posts}
       mode="new"
     />
   </div>

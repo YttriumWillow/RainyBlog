@@ -107,3 +107,17 @@
   .ga-text { grid-column: 1 / -1; }
   .ga-upload { margin-top: 1rem; }
 }
+
+.ga-filters { display: flex; margin: 1.15rem 0; flex-wrap: wrap; gap: .7rem; align-items: center; }
+.ga-filters :is(input,select) { color: var(--ink); background: var(--card); font: inherit; border: 1px solid var(--rule); padding: .52rem .7rem; border-radius: .25rem; height: 2.6rem; }
+.ga-filters input { flex: 1 1 15rem; }
+.ga-filters select { flex: 0 1 10rem; }
+.ga-filters button { padding: .4rem; color: var(--ink-2); }
+.ga-filters button:hover { color: var(--accent-ink); }
+.ga-list .ga-image[hidden], .ga-list.is-filtered .ga-controls div { display: none; }
+.ga-image { content-visibility: auto; contain-intrinsic-size: auto 14rem; }
+@media (max-width: 42rem) {
+  .ga-filters input { flex-basis: 100%; font-size: 1rem; }
+  .ga-filters select { flex: 1 1 0%; padding-inline: .4rem; }
+  .ga-image { contain-intrinsic-size: auto 32rem; }
+}

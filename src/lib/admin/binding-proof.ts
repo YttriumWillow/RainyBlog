@@ -1,3 +1,4 @@
+import { previewFonts } from './preview-fonts';
 import { arrangeLibrary, type ShelfSource } from '../archive-wall/library';
 import { BOOK_DEPTH, fitCover, printArea, type ShelfDisplayConfig } from '../archive-wall/display';
 import { coverInk, spineInk, loadSpineFont } from '../archive-wall/lettering';
@@ -7,11 +8,9 @@ import { previewSrc } from '../images';
 
 interface ProofData { postId?: string; source: ShelfSource; config: ShelfDisplayConfig; featured: boolean }
 
-function mount(root: HTMLDetailsElement) {
+export function mountProof(root: HTMLDetailsElement, data: ProofData) {
   const form = root.closest<HTMLFormElement>('[data-post-form]');
-  const dataNode = root.querySelector('[data-binding-data]');
-  if (!form || !dataNode || root.dataset.mounted) return;
-  const data = JSON.parse(dataNode.textContent || '{}') as ProofData;
+  if (!form || root.dataset.mounted) return;
   root.dataset.mounted = 'true';
   const cover = root.querySelector<HTMLElement>('[data-binding-cover]')!;
   const spine = root.querySelector<HTMLElement>('[data-binding-spine]')!;
@@ -73,7 +72,7 @@ function mount(root: HTMLDetailsElement) {
       image.onerror = () => { if (ticket === revision) status.textContent += ' · 封面加载失败'; };
       image.src = previewSrc(bookCover.src);
     }
-    void loadSpineFont([title]).then(() => {
+    void previewFonts().then(() => loadSpineFont([title])).then(() => {
       if (ticket !== revision || !root.open) return;
       spine.replaceChildren(spineInk(title, visual.widthUnits, height, visual.band, false, visual.trim === 'diamond',volume.series));
     });
@@ -86,5 +85,5 @@ function mount(root: HTMLDetailsElement) {
   root.addEventListener('toggle', () => { if (root.open) render(); else revision++; });
   form.addEventListener('input', queue);
   form.addEventListener('change', queue);
+  render();
 }
-document.querySelectorAll<HTMLDetailsElement>('[data-binding-proof]').forEach(mount);

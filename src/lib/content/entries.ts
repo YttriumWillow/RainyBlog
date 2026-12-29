@@ -9,6 +9,15 @@ import { numberSeries } from '../series';
 import { countWords, postUrl } from '../posts';
 import type { Post } from './posts';
 
+const wordCounts = new WeakMap<Post, { body: string; words: number }>();
+export function wordsFor(post: Post): number {
+  const cached = wordCounts.get(post);
+  if (cached?.body === post.body) return cached.words;
+  const words = countWords(post.body);
+  wordCounts.set(post, { body: post.body, words });
+  return words;
+}
+
 export function toEntry(post: Post): PostEntry {
   return {
     id: post.id,
@@ -22,7 +31,7 @@ export function toEntry(post: Post): PostEntry {
     volume: post.data.volume,
     tags: post.data.tags,
     description: post.data.description ?? '',
-    words: countWords(post.body),
+    words: wordsFor(post),
   };
 }
 

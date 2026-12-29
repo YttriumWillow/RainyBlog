@@ -1,0 +1,121 @@
+/* 后台使用独立的排版。仅预览文章与书脊时才需要完整的中文字体。 */
+body.desk {
+  --desk-width: 90rem;
+  --desk-margin: clamp(1.25rem, 3.45vw, 3.8rem);
+  --desk-rail: clamp(11rem, 15vw, 13.5rem);
+  --font-serif: 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
+  --font-sans: 'Source Han Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-code: 'Cascadia Code', 'Cascadia Mono', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
+  --header-h: 4rem;
+  font: .925rem/1.65 var(--font-sans);
+  accent-color: var(--accent-ink);
+}
+.desk [hidden] { display: none !important; }
+.desk-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.desk-bar { position: sticky; top: 0; background: var(--paper); z-index: 20; border-bottom: 1px solid var(--rule); }
+.desk-bar__inner, .desk-layout { width: min(100% - 2 * var(--desk-margin), var(--desk-width)); margin-inline: auto; }
+.desk-bar__inner { min-height: calc(var(--header-h) - 1px); display: flex; gap: 1.2rem; align-items: center; }
+.desk-bar a, .desk-bar button, .admin-nav a { display: inline-flex; align-items: center; text-decoration: none; }
+.desk-brand { min-width: 0; gap: .55rem; font: 600 1.2rem/1.3 var(--font-serif); }
+.desk-brand svg { width: 1.72rem; flex: none; }
+.desk-brand span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.desk-label { border-left: 1px solid var(--rule); padding-inline-start: 1.2rem; font-size: .84rem; letter-spacing: .08em; color: var(--ink-2); white-space: nowrap; }
+.desk-tools { display: flex; gap: 1.25rem; margin-left: auto; align-items: center; white-space: nowrap; font-size: .875rem; }
+.desk-tools :is(button,a) { color: var(--ink-2); gap: .45rem; min-height: 2.35rem; }
+.desk-tools :is(button,a):hover { color: var(--accent-ink); }
+.desk-tools .desk-write, .desk-cta {
+  padding: .48rem 1.18rem; color: var(--on-crimson); background: var(--crimson);
+  font-weight: 550; border-radius: .25rem; text-decoration: none; border: 1px solid var(--crimson);
+}
+.desk-tools .desk-write:hover, .desk-cta:hover:not(:disabled) { color: var(--on-crimson); background: var(--crimson-deep); }
+.desk-visit .icon { font-size: .82rem; }
+.desk .desk-menu-btn, [data-theme=light] .desk-theme .icon--moon, [data-theme=dark] .desk-theme .icon--sun { display: none; }
+.desk-theme, .desk-menu-btn { justify-content: center; width: 2rem; height: 2.4rem; }
+.desk-overlay { display: none; }
+.desk-layout { display: grid; grid-template-columns: var(--desk-rail) minmax(0, 1fr); flex: 1; }
+.admin-nav {
+  display: flex; flex-direction: column; gap: clamp(1rem, 3vh, 2.1rem); padding: 2rem clamp(.8rem,1.7vw,1.75rem) 1.3rem 0;
+  border-right: 1px solid var(--rule); position: sticky; top: var(--header-h); height: calc(100dvh - var(--header-h));
+  overflow: auto; overscroll-behavior: contain; font-size: .925rem;
+}
+.desk-group { display: grid; gap: .18rem; }
+.desk-group > span { display: block; font-size: .75rem; color: var(--ink-3); margin: 0 0 .38rem .88rem; letter-spacing: .08em; }
+.desk-group a { position: relative; gap: .86rem; padding: .58rem .88rem; color: var(--ink-2); border-radius: .22rem; }
+.desk-group a:hover { color: var(--ink); background: var(--paper-2); }
+.desk-group a[aria-current] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.desk-group a[aria-current]::before { content: ''; position: absolute; left: 0; top: .55rem; bottom: .55rem; border-left: 2px solid var(--accent-ink); }
+.desk-group .icon { width: 1.18rem; height: 1.18rem; flex: none; stroke-width: 1.55; }
+.admin-nav footer { margin-top: auto; padding: .95rem .5rem 0; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; align-items: center; gap: .6rem; color: var(--ink-3); font-size: .81rem; }
+.admin-nav footer button:hover { color: var(--accent-ink); }
+.desk main { min-width: 0; padding-left: clamp(1.5rem,3.45vw,3.5rem); }
+.desk main > .wrap { width: 100%; max-width: none; margin: 0; padding: clamp(1.6rem,3.4vh,2.6rem) 0 3.5rem; }
+.desk main h1 { font-size: clamp(1.5rem,1.14rem + .9vw,1.88rem); font-weight: 600; }
+.desk main :where(input, select, textarea) { min-width: 0; max-width: 100%; }
+.desk main :where(input:not([type=checkbox],[type=radio],[type=range]), select, textarea) { border-radius: .25rem; }
+.desk main :is(input, textarea, select):focus-visible { border-color: var(--accent-ink); outline: 2px solid var(--accent-soft); outline-offset: 0; }
+.desk main :where(input,textarea,select,button,a,summary) { scroll-margin-block: 1rem 6rem; }
+.desk .admin-panel { padding: 1.3rem; border-radius: .35rem; background: var(--card); margin-bottom: 1rem; }
+.desk .admin-panel h2 { font-size: 1.12rem; }
+.desk .admin-panel--warn { background: var(--accent-soft); }
+.desk .admin-note { color: var(--ink-2); font-size: .84rem; }
+.desk .admin :is(.admin-primary,.admin-secondary,.admin-danger) { border-radius: .25rem; }
+.desk .admin-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.desk .admin-primary:hover { background: var(--crimson); color: var(--on-crimson); border-color: var(--crimson); }
+.desk .admin-primary:disabled, .desk-cta:disabled { cursor: default; opacity: .5; }
+.desk .admin-panel a:not(.admin-primary):hover { color: var(--accent-ink); }
+.desk[data-login] .desk-layout { display: block; }
+.desk[data-login] main { padding: 0; }
+.desk .admin-login { margin: clamp(3rem,12vh,9rem) auto; width: min(100%,23rem); }
+.desk .admin-login input { padding: .7rem; background: var(--card); }
+.desk .admin-login button { width: 100%; margin-top: .6rem; padding: .65rem; background: var(--crimson); border-color: var(--crimson); color: var(--on-crimson); }
+.desk summary { cursor: pointer; }
+.desk .desk-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1.45rem; }
+.desk .desk-heading h1 { margin: 0; }
+.desk-heading :is(p,a) { color: var(--ink-2); font-size: .86rem; margin: .35rem 0 0; }
+.desk-heading a:hover { color: var(--accent-ink); }
+.desk-tabs { display: flex; flex-wrap: wrap; gap: .5rem clamp(.8rem, 2.35vw, 2.3rem); border-bottom: 1px solid var(--rule); margin-bottom: 1.4rem; }
+.desk-tabs a {
+  position: relative; padding: .65rem .12rem .7rem; margin-bottom: -1px; text-decoration: none; font-size: .92rem;
+  border-bottom: 2px solid transparent; color: var(--ink-2);
+}
+.desk-tabs a[aria-current] { color: var(--accent-ink); border-color: currentColor; font-weight: 600; }
+.desk-tabs a:hover, .desk-tabs small { color: var(--accent-ink); }
+.desk main > :is(.shelf-admin,.gallery-admin) { padding-top: .95rem; }
+.desk .ga-head, .desk .sa-head { border-top: 1px solid transparent; }
+@media (max-width: 62rem) {
+  body.desk { --header-h: 3.6rem; --desk-margin: clamp(1rem, 3vw, 1.8rem); }
+  .desk-layout { display: block; }
+  .desk main { padding-left: 0; }
+  .desk .admin-nav { height: auto; position: static; border: none; padding: 1rem; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); align-items: start; }
+  .desk-js .desk .desk-menu-btn { display: inline-flex; flex: none; }
+  .desk-js .desk .admin-nav {
+    position: fixed; top: var(--header-h); left: 0; bottom: 0; max-width: 90vw; width: 17rem;
+    flex-direction: column; display: none; background: var(--paper); border-right: 1px solid var(--rule);
+    z-index: 19; padding: 1.5rem; box-shadow: 0 12px 18px #15110a14;
+  }
+  .desk-js .desk .admin-nav.is-open { display: flex; align-items: stretch; }
+  .desk-js .admin-nav.is-open + .desk-overlay { display: block; position: fixed; inset: var(--header-h) 0 0; z-index: 18; background: #15110a30; }
+  .desk:has(.admin-nav.is-open) { overflow: hidden; }
+  .desk-bar__inner { gap: .85rem; }
+  .desk-tools { gap: .85rem; }
+}
+@media (max-width: 42rem) {
+  .desk main > .wrap { padding-block: 1.4rem 2rem; }
+  .desk-brand { font-size: 1.05rem; gap: .3rem; }
+  .desk-brand svg { width: 1.36rem; }
+  .desk-label, .desk-visit span { display: none; }
+  .desk-bar__inner { gap: .45rem; }
+  .desk .desk-tools { gap: .28rem; font-size: .82rem; }
+  .desk-visit { width: 2rem; justify-content: center; }
+  .desk-visit .icon { font-size: .98rem; }
+  .desk .desk-tools .desk-write { padding: .37rem .7rem; gap: .25rem; min-height: 2.18rem; margin-left: .2rem; }
+  .desk main .admin-panel { padding: .85rem; }
+  .desk .admin-nav { grid-template-columns: repeat(2, minmax(0,1fr)); font-size: .875rem; gap: .9rem; }
+  .desk-group a { gap: .5rem; padding-inline: .5rem; }
+  .desk .desk-heading { margin-bottom: 1rem; }
+}
+@media (max-width: 23rem) {
+  .desk .desk-brand svg, .desk .desk-back .icon { display: none; }
+  .desk .desk-menu-btn { width: 1.5rem; }
+  .desk .admin-nav { grid-template-columns: 1fr; }
+}

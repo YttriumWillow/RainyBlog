@@ -1,0 +1,78 @@
+/* 代码编辑器优先使用本机 Cascadia、Fira Code，缺少时再请求等宽字体。 */
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: local('JetBrains Mono Regular'), url('/fonts/JetBrainsMono-Regular.woff2') format('woff2');
+  font-weight: 400; font-display: swap;
+}
+.write-page .admin-form { gap: .95rem; }
+.desk .write-page .write-revision {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem;
+  padding: .7rem .9rem; border-left: 2px solid var(--accent-ink); font-size: .86rem;
+}
+.write-revision > :is(p,details,h2,form) { margin: 0; min-width: 0; }
+.write-revision .admin-note { flex: 1 1 15rem; }
+.write-revision .admin-raw[open] { flex-basis: 100%; order: 1; }
+.desk .write-revision h2 { font-size: .95rem; }
+.write-revision form { margin-left: auto; }
+.write-revision .admin-danger { font-size: .8rem; padding: .38rem .62rem; }
+.write-page .admin-statebar { flex-wrap: wrap; align-items: center; gap: .6rem; }
+.write-page .recovery-status { margin: 0; color: var(--ink-3); font-size: .78rem; }
+.write-page [data-preview-box] {
+  --font-serif: 'Rainy Han Serif','Source Han Serif SC','Noto Serif SC', 'Songti SC',SimSun,serif;
+  --font-sans: 'Rainy Han Sans','Source Han Sans SC','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  font-family: var(--font-sans);
+}
+.write-layout { display: grid; align-items: start; grid-template-columns: minmax(0,1fr) clamp(16rem,21vw,19rem); gap: clamp(1.25rem,2vw,2rem); }
+.write-main, .write-meta, .write-fields > *, .write-page .admin-field :is(input,select,textarea) { min-width: 0; }
+.write-page .write-title input {
+  font: 600 clamp(1.25rem,1.65vw,1.65rem)/1.5 var(--font-serif);
+  background: transparent; margin-bottom: .9rem; padding: .3rem .1rem .75rem;
+  border: 0; border-radius: 0; border-bottom: 1px solid var(--rule);
+}
+.write-page .write-title input:focus { border-color: var(--accent); }
+.write-meta {
+  border: 1px solid var(--rule-soft); border-radius: .3rem;
+  background: var(--card); scroll-margin-top: calc(var(--header-h) + 1rem);
+}
+.write-meta details + details { border-top: 1px solid var(--rule-soft); }
+.write-meta summary { padding: .8rem 1rem; color: var(--ink-2); font-weight: 550; font-size: .92rem; }
+.write-meta summary::marker { color: var(--ink-3); font-size: .75rem; }
+.write-meta details[open] > summary { color: var(--ink); }
+.write-meta summary:hover, .write-meta summary:focus-visible { color: var(--accent-ink); }
+.write-fields { display: grid; grid-template-columns: minmax(0,1fr); gap: .82rem; padding: 0 1rem 1rem; }
+.write-meta .admin-field { gap: .26rem; }
+.write-meta .admin-field :is(input,textarea,select) { font-size: .9rem; padding: .45rem .55rem; }
+.write-meta .admin-note { margin: 0; }
+.write-meta .binding-proof { padding: 0 1rem; background: transparent; border: none; border-top: 1px solid var(--rule-soft); }
+.write-meta .binding-proof[open] { padding-bottom: 1rem; }
+.write-meta .binding-proof summary { margin: 0 -1rem; }
+.write-meta .binding-proof p { margin: 0 0 .65rem; }
+.write-meta .binding-proof-samples { gap: .75rem; justify-content: center; }
+.write-page :is(input,select,textarea,button,summary) { scroll-margin-block: calc(var(--header-h) + 1rem) 6rem; }
+.write-actions {
+  position: sticky; bottom: 0; z-index: 5; padding: .8rem 0 max(.8rem,env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule); background: var(--paper);
+  font-size: .9rem; gap: .85rem;
+}
+.write-cancel { color: var(--ink-2); margin-right: auto; }
+.write-options-link { display: none; }
+.write-layout:has([data-mode=split]:not(.is-focused)) { grid-template-columns: minmax(0,1fr); }
+.write-page:has([data-mode=split]:not(.is-focused)) .write-options-link { display: inline; }
+.write-page .markdown-studio:not(.is-focused) :is(.cm-editor,.admin-preview) { height: clamp(21rem,calc(100dvh - 30rem),42rem); }
+.write-page .markdown-studio .admin-status:empty { display: none; }
+@media (max-width: 70rem) and (min-width: 62.01rem), (max-width: 52rem) {
+  .write-layout { grid-template-columns: minmax(0,1fr); }
+  .write-options-link { display: inline; }
+}
+@media (max-width: 45rem) {
+  .write-page .admin-statebar { gap: .35rem .5rem; }
+  .write-page .studio-tools { padding: .45rem; gap: .38rem; }
+  .write-page .studio-group { gap: .28rem; }
+  .write-page .studio-group button { padding: .32rem .44rem; }
+  .write-page .markdown-studio:not(.is-focused) :is(.cm-editor,.admin-preview) { height: 46dvh; min-height: 16rem; }
+  .write-actions { gap: .5rem; font-size: .84rem; }
+  .write-actions .write-options-link { margin-right: auto; }
+  .write-actions .write-cancel { display: none; }
+  .write-actions button { padding-inline: .68rem; }
+  .write-meta .admin-field :is(input,textarea,select) { font-size: 1rem; }
+}

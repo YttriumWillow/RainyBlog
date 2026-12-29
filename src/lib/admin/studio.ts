@@ -1,3 +1,4 @@
+import { previewFonts } from './preview-fonts';
 import { EditorState, EditorSelection, Prec } from '@codemirror/state';
 import { EditorView, keymap, drawSelection, highlightActiveLine, lineNumbers } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -26,11 +27,16 @@ function mountStudio(root: HTMLElement) {
   const count = root.querySelector<HTMLElement>('[data-studio-count]')!;
   let mode = 'source', previewTimer = 0, request: AbortController | undefined;
   let posts: PublishedPost[] | undefined, loadingPosts = false;
-  let composing = false, writing = false, focusMode = false, typewriter = false;
+  let composing = false, writing = false, syncing = false, focusMode = false, typewriter = false;
   const uploadAnchors = new Set<{ pos: number }>();
   let choices: { label: string; run: () => void }[] = [], active = 0;
   let view: EditorView;
 
+  let countTimer = 0;
+  function queueCount() {
+    window.clearTimeout(countTimer);
+    countTimer = window.setTimeout(updateCount, 140);
+  }
   function updateCount() {
     const stats = countText(body.value);
     count.textContent = `${stats.count} 字 · 约 ${stats.minutes} 分钟`;
@@ -51,6 +57,11 @@ function mountStudio(root: HTMLElement) {
         const data = await response.json() as { html?: string; error?: string };
         if (controller.signal.aborted || source !== body.value) return;
         if (!response.ok || typeof data.html !== 'string') throw new Error(data.error || '预览失败');
+        await Promise.all([
+          previewFonts(),
+          data.html.includes('class="katex') && import('katex/dist/katex.min.css'),
+        ]);
+        if (controller.signal.aborted || source !== body.value) return;
         box.innerHTML = data.html;
         document.dispatchEvent(new CustomEvent('rainy:preview', { detail: box }));
         status.textContent = '';
@@ -108,8 +119,11 @@ function mountStudio(root: HTMLElement) {
   function refreshMenu() {
     if (composing || !view.hasFocus || !view.state.selection.main.empty) { closeMenu(); return; }
     const cursor = view.state.selection.main.head;
-    const trigger = findTrigger(view.state.doc.toString(), cursor);
+    // 菜单只识别当前行。移动光标时避免序列化整篇文章。
+    const line = view.state.doc.lineAt(cursor);
+    const trigger = findTrigger(line.text, cursor - line.from);
     if (!trigger) { closeMenu(); return; }
+    trigger.from += line.from;
     if (trigger.kind === 'wiki' && !posts) {
       closeMenu();
       if (!loadingPosts) {
@@ -199,8 +213,10 @@ function mountStudio(root: HTMLElement) {
         }
         if (update.docChanged && !writing) {
           body.value = update.state.doc.toString();
-          body.dispatchEvent(new Event('input', { bubbles: true }));
-          updateCount(); schedulePreview();
+          syncing = true;
+          try { body.dispatchEvent(new Event('input', { bubbles: true })); }
+          finally { syncing = false; }
+          queueCount(); schedulePreview();
         }
         if (update.docChanged || update.selectionSet || update.focusChanged) refreshMenu();
         if (typewriter && update.view.hasFocus && (update.docChanged || update.selectionSet)) {
@@ -212,7 +228,7 @@ function mountStudio(root: HTMLElement) {
     ] })
   });
   body.addEventListener('input', () => {
-    if (body.value === view.state.doc.toString()) return;
+    if (syncing || body.value === view.state.doc.toString()) return;
     writing = true;
     try { view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: body.value } }); }
     finally { writing = false; }

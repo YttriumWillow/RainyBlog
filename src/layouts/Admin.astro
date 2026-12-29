@@ -1,0 +1,103 @@
+---
+import { catalogQuery, catalogUrl } from '../lib/admin/catalog';
+import '../styles/global.css';
+import '../styles/admin.css';
+import '../styles/desk.css';
+import { loadSiteConfig } from '../data/site';
+import Icon from '../components/Icon.astro';
+import AdminNav from '../components/AdminNav.astro';
+
+interface Props { title: string }
+const { title } = Astro.props;
+const { title: name } = await loadSiteConfig();
+const login = Astro.url.pathname === '/admin/login/';
+const writing = Astro.url.pathname.startsWith('/admin/posts/');
+---
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · {name}</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        let theme;
+        try { theme = localStorage.getItem('theme'); } catch {}
+        root.dataset.theme = theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        root.classList.add('desk-js');
+      })();
+    </script>
+  </head>
+  <body class="desk" data-login={login || undefined}>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <header class="desk-bar">
+      <div class="desk-bar__inner">
+        {!login && <button type="button" class="desk-menu-btn" aria-label="后台菜单" aria-controls="desk-menu" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+        </button>}
+        <a class="desk-brand" href={login ? '/' : '/admin/'}>
+          <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
+            <path d="M2.5 5.5h5v17h-5zM2.5 9h5M7.5 2.5H13v20H7.5zM8 19.5h5M.5 22.5h27"/>
+            <path fill="var(--accent)" stroke="var(--accent)" d="m14.4 6.7 5-1.4 4.6 16-5 1.2z"/>
+            <path stroke="var(--paper)" d="m15 10 5.3-1.5"/>
+          </svg>
+          <span>{name}</span>
+        </a>
+        <span class="desk-label">写作后台</span>
+        <div class="desk-tools">
+          <a class="desk-visit" href="/" target="_blank" rel="noopener" aria-label="查看站点（新窗口）" title="查看站点">
+            <span>查看站点</span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7M20 4 10 14M10 5H4v15h15v-6"/></svg>
+          </a>
+          <button type="button" class="desk-theme" aria-label="切换深浅主题" title="切换深浅主题">
+            <Icon name="sun" class="icon--sun" /><Icon name="moon" class="icon--moon" />
+          </button>
+          {!login && (writing ?
+            <a class="desk-back" href={catalogUrl(catalogQuery(Astro.url.searchParams))}><Icon name="arrow-left"/>文章列表</a> :
+            <a class="desk-write" href="/admin/posts/new/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>写文章</a>)}
+        </div>
+      </div>
+    </header>
+    <div class="desk-layout">
+      {!login && <><AdminNav /><div class="desk-overlay" aria-hidden="true"></div></>}
+      <main id="main" tabindex="-1"><slot /></main>
+    </div>
+    <script is:inline>
+      (() => {
+        const theme = document.querySelector('.desk-theme');
+        theme.onclick = () => {
+          const root = document.documentElement;
+          const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+          root.dataset.theme = next;
+          try { localStorage.setItem('theme', next); } catch {}
+          window.dispatchEvent(new CustomEvent('themechange', {detail:next}));
+        };
+        const menu = document.getElementById('desk-menu');
+        const toggle = document.querySelector('.desk-menu-btn');
+        if (!toggle) return;
+        const compact = matchMedia('(max-width: 62rem)');
+        function open(value) {
+          toggle.setAttribute('aria-expanded', String(value));
+          menu.classList.toggle('is-open', value);
+          document.getElementById('main').inert = value;
+          if (value) (menu.querySelector('[aria-current]') || menu.querySelector('a'))?.focus();
+        }
+        toggle.onclick = () => open(!menu.classList.contains('is-open'));
+        document.addEventListener('click', event => {
+          if (!menu.classList.contains('is-open') || toggle.contains(event.target)) return;
+          if (!menu.contains(event.target) || event.target.closest('a')) open(false);
+        });
+        document.addEventListener('focusin', event => {
+          if (!menu.contains(event.target) && !toggle.contains(event.target)) open(false);
+        });
+        document.addEventListener('keydown', event => {
+          if (event.key === 'Escape' && menu.classList.contains('is-open')) { open(false); toggle.focus(); }
+        });
+        compact.addEventListener('change', () => open(false));
+      })();
+    </script>
+  </body>
+</html>

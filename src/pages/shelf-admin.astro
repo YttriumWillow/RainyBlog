@@ -1,13 +1,11 @@
 ---
-import '../styles/admin.css';
 import '../styles/flat-shelf.css';
 import '../styles/editor.css';
-import AdminNav from '../components/AdminNav.astro';
 import CoverPicker from '../components/CoverPicker.astro';
 import ConfigHistory from '../components/ConfigHistory.astro';
 import ShelfDecor from '../components/ShelfDecor.astro';
 import Icon from '../components/Icon.astro';
-import Base from '../layouts/Base.astro';
+import Base from '../layouts/Admin.astro';
 import {
   BOOK_HEIGHTS, BOOK_TILTS, BOOK_TONES, BOOK_WIDTHS, DECOR_KINDS, DECOR_META, TONE_LABELS,
 } from '../lib/archive-wall/display';
@@ -29,9 +27,8 @@ const fields = [
 ];
 ---
 
-<Base title="书架管理" noindex>
+<Base title="书架管理">
   <div class="shelf-admin wrap" data-shelf-admin>
-    <AdminNav />
     <header class="sa-head">
       <div>
         <h1>书架管理</h1>

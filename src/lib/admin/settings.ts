@@ -62,7 +62,7 @@ export function updateSettings(config: unknown, revision: string, restoreId?: st
     }
     const raw = restoreId ? (await readConfigSnapshot('settings', restoreId)).value : config;
     const result = settingsSchema.safeParse(restoreId ? parseConfig(raw) : raw);
-    if (!result.success) return { error: formatIssues(result.error), status: 400 } as const;
+    if (!result.success) return { error: formatIssues(result.error), field: result.error.issues[0]?.path.join('.'), status: 400 } as const;
     const base = restoreId ? object(raw) : current.raw;
     const next = {
       ...base, ...result.data,

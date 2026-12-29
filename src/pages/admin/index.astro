@@ -1,11 +1,10 @@
 ---
 import 'katex/dist/katex.min.css';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
-import AdminNav from '../../components/AdminNav.astro';
 import ClearSavedDraft from '../../components/ClearSavedDraft.astro';
 import { changeLive, digest, restoreArticle, workingStates } from '../../lib/content/working';
 import { canRead, isListed, isScheduled, statusLabel } from '../../lib/content/publication';
-import Base from '../../layouts/Base.astro';
+import Base from '../../layouts/Admin.astro';
 import { loadShelfLayout } from '../../data/shelf';
 import { assertSameOrigin } from '../../lib/auth/guard';
 import {
@@ -20,13 +19,14 @@ import {
   type SnapshotInfo,
   type TrashDetail,
 } from '../../lib/content/history';
-import { postsDir, resolveContentDir } from '../../lib/content/paths';
+import Icon from '../../components/Icon.astro';
+import { catalogQuery, catalogUrl, describe, filters, pageOf, rowDate, type Status } from '../../lib/admin/catalog';
+import '../../styles/catalog.css';
 import { scanPosts } from '../../lib/content/posts';
 import { renderMarkdown } from '../../lib/content/render';
 import { deletePost, togglePostDraft } from '../../lib/content/write';
-import { formatDate, postUrl } from '../../lib/posts';
+import { postUrl } from '../../lib/posts';
 import { formatTime, snapshotReason } from '../../lib/admin/timeline';
-import '../../styles/admin.css';
 
 // 这个页面自己处理 POST：移入回收站、切换草稿、创建/还原快照、回收站恢复/彻底删除。
 // 全部使用普通表单，没有 JS 也能完整使用；操作完 303 回本页并把结果写在 ?msg= 里。
@@ -72,7 +72,10 @@ if (Astro.request.method === 'POST') {
   } catch (error) {
     message = '操作失败：' + (error as Error).message;
   }
-  return Astro.redirect('/admin/?msg=' + encodeURIComponent(message), 303);
+  const back = new URL(catalogUrl(catalogQuery(Astro.url.searchParams)),Astro.url);
+  if (intent === 'restore-trash' || intent === 'purge-trash') back.search = '?view=trash';
+  back.searchParams.set('msg',message);
+  return Astro.redirect(back.pathname + back.search, 303);
 }
 
 const message = Astro.url.searchParams.get('msg') ?? '';
@@ -80,14 +83,32 @@ const historySlug = Astro.url.searchParams.get('history')?.trim() ?? '';
 const previewSnapId = Astro.url.searchParams.get('preview')?.trim() ?? '';
 const trashPreviewId = Astro.url.searchParams.get('trashPreview')?.trim() ?? '';
 
+const trash = Astro.url.searchParams.get('view') === 'trash' || Boolean(trashPreviewId);
 const [{ posts, problems }, layout, trashItems] = await Promise.all([
-  scanPosts(),
-  loadShelfLayout(),
-  listTrash(),
+  trash && !historySlug ? { posts:[], problems:[] } : scanPosts(),
+  trash ? { problem:'' } : loadShelfLayout(),
+  trash ? listTrash() : [],
 ]);
-
-const working = await workingStates();
-const revisions = new Map(posts.map(post => [post.id, working.get(post.id)?.revision ?? digest(post.sourceHash + ':')]));
+const working = trash && !historySlug ? new Map<string,never>() : await workingStates();
+const now = Date.now();
+const rows = posts.map(post => {
+  const work = working.get(post.id);
+  const row = describe(post,work,now);
+  return { post, work, row, ...row };
+});
+const categories = [...new Set(posts.map(p=>p.data.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+const query = catalogQuery(Astro.url.searchParams);
+if (query.category && !categories.includes(query.category)) categories.push(query.category);
+const page = pageOf(rows,query);
+const local = page.items.length === rows.length;
+const statuses = Object.keys(filters) as Status[];
+// 只为这一页的写操作和直接打开的历史版本构造校验值。
+const revisions = new Map<string, string>();
+const selected = new Set(page.items.map(item => item.post.id));
+if (historySlug) selected.add(historySlug);
+for (const {post,work} of rows) {
+  if (selected.has(post.id)) revisions.set(post.id,work?.revision ?? digest(post.sourceHash + ':'));
+}
 let historySnapshots: SnapshotInfo[] = [];
 let historyPreview: (SnapshotDetail & { html: string }) | null = null;
 let historyError = '';
@@ -118,31 +139,22 @@ if (trashPreviewId) {
   }
 }
 
-const contentRoot = resolveContentDir();
-const activePostsDir = postsDir();
-
 ---
-
-<Base title="写作后台" noindex>
+<Base title={trash ? '文章回收站' : '文章管理'}>
   <div class="admin wrap">
-    <AdminNav />
     <ClearSavedDraft />
-    <h1>文章管理</h1>
-    {message && <p class="admin-msg" role="status">{message}</p>}
-
-    <section class="admin-panel admin-panel--meta">
-      <div class="admin-panel__head">
-        <h2>存储与快照保护</h2>
-        <span class="admin-tag">{contentRoot ? '外部 CONTENT_DIR' : '仓库默认目录'}</span>
-      </div>
-      <p class="admin-note">
-        文章目录　<code>{activePostsDir}</code>
-      </p>
-      <p class="admin-note">
-        共 {posts.length} 篇文章 · {working.size} 份独立改稿 · 回收站 {trashItems.length} 项 · 每篇保留最近 30 份快照 · 时间按北京时间显示
-      </p>
-    </section>
-
+    <header class="desk-heading">
+      <h1>{trash ? '文章回收站' : '文章管理'}</h1>
+      {trash ? <a href="/admin/">返回文章列表 →</a> : <span class="catalog-total">共 {posts.length} 篇{working.size>0 && ' · ' + working.size + ' 份改稿'}</span>}
+    </header>
+    {message && <p class="admin-msg" role="status">{message}
+      {message.startsWith('已移入回收站') && <a href="/admin/?view=trash"> 前往恢复 →</a>}
+    </p>}
+    <script is:inline>
+      if (location.hash === '#trash-panel' && !new URLSearchParams(location.search).has('view') && !new URLSearchParams(location.search).has('trashPreview')) {
+        location.replace('/admin/?view=trash');
+      }
+    </script>
     {
       problems.length > 0 && (
         <section class="admin-panel admin-panel--warn">
@@ -167,59 +179,85 @@ const activePostsDir = postsDir();
       )
     }
 
-    <ul class="admin-list">
-      {
-        posts.map((post) => (
-          <li>
-            <span class="admin-list__date">{formatDate(post.data.date)}</span>
-            <span>
-              <span class="admin-list__title">
-                <a href={'/admin/posts/' + post.id + '/'}>{post.data.title}</a>
-              </span>
-              <span class="admin-list__meta">
-                {post.data.category}
-                <span class={canRead(post.data) ? 'admin-list__pub' : 'admin-list__draft'}> · {statusLabel(post.data)}</span>
-                {working.has(post.id) && <span class="admin-list__draft"> · {working.get(post.id)!.conflict
-                  ? '改稿待核对' : '改稿 ' + statusLabel(working.get(post.id)!.data)}</span>}
-              </span>
-            </span>
-            <span class="admin-list__actions">
-                {working.has(post.id) && <a href={'/admin/compare/?id=' + encodeURIComponent(post.id)}>对比改稿</a>}
-              {canRead(post.data) && (
-                <>
-                  <a href={postUrl(post)}>查看</a>
-                  {isListed(post.data) && <a href={'/shelf-admin/?book=' + encodeURIComponent(post.id)}>调书架</a>}
-                </>
-              )}
-              <a
-                href={'/admin/?history=' + encodeURIComponent(post.id) + '#history-panel'}
-                data-history-trigger={post.id}
-                data-history-title={post.data.title}
-              >
-                历史版本
-              </a>
-              {post.data.draft || working.has(post.id) ? <a href={'/admin/posts/' + post.id + '/'}>{post.data.draft ? '编辑并发布' : '处理改稿'}</a> :
-              <form method="post" action="/admin/" data-confirm={isScheduled(post.data) ? '取消预约并转为草稿？' : '确认下架并转为草稿？文章链接将暂时不可用。'}>
-                <input type="hidden" name="intent" value="toggle" />
-                <input type="hidden" name="revision" value={revisions.get(post.id)} />
-                <input type="hidden" name="id" value={post.id} />
-                <button type="submit">{isScheduled(post.data) ? '取消预约' : '下架'}</button>
-              </form>}
-              <form
-                method="post"
-                action="/admin/"
-                data-confirm={'确定将「' + post.data.title + '」移入回收站？（可在下方随时恢复）'}
-              >
-                <input type="hidden" name="intent" value="delete" />
-                <input type="hidden" name="revision" value={revisions.get(post.id)} />
-                <input type="hidden" name="id" value={post.id} />
-                <button type="submit">删除</button>
-              </form>
-            </span>
-          </li>
-        ))
-      }
-    </ul>
+    {!trash && <div class="catalog" data-catalog data-local={local || undefined}>
+      <form class="catalog-search" role="search" action="/admin/" method="get">
+        <input type="hidden" name="state" value={query.state} />
+        <label class="catalog-text">
+          <Icon name="search" />
+          <input type="search" aria-label="搜索文章" name="q" value={query.q} placeholder="搜索标题、标签、系列或文件名" maxlength="160" />
+        </label>
+        <select aria-label="按分类筛选" name="category">
+          <option value="">全部分类</option>
+          {categories.map(c=><option value={c} selected={c===query.category}>{c}</option>)}
+        </select>
+        <select aria-label="文章排序" name="sort">
+          <option value="date" selected={query.sort==='date'}>文章日期</option>
+          <option value="updated" selected={query.sort==='updated'}>最近修改</option>
+        </select>
+        <button type="submit">筛选</button>
+        <a href="/admin/" data-clear-filter>重置</a>
+      </form>
+      <div data-catalog-results>
+        <nav aria-label="文章状态" class="catalog-status">
+          {statuses.map(state=>(
+            <a href={catalogUrl({...query, state, page:1})} data-state={state} aria-current={query.state===state?'page':undefined}>
+              {filters[state]} <small>{page.counts[state]}</small>
+            </a>
+          ))}
+        </nav>
+        <p class="desk-sr" data-result-count role="status">筛选到 {page.total} 篇文章</p>
+        <ul class="admin-list">
+          {page.items.map(({post,work,row}) => (
+            <li data-post-row={local ? JSON.stringify(row) : ''}>
+              <div class="catalog-main">
+                <a class="admin-list__title" data-catalog-edit href={catalogUrl(query,post.id)}>{post.data.title}</a>
+                <span class="admin-list__meta">
+                  {post.data.category || '未分类'}
+                  {post.data.series && <span> · {post.data.series}</span>}
+                  {work && <a class="catalog-work" href={'/admin/compare/?id=' + encodeURIComponent(post.id)}>
+                    {work.conflict ? '改稿待核对' : isScheduled(work.data) ? '改稿 · ' + statusLabel(work.data) : '对比改稿'}
+                  </a>}
+                </span>
+              </div>
+              <span class="catalog-state" data-public={isListed(post.data) || undefined}>{statusLabel(post.data)}</span>
+              <time class="admin-list__date" datetime={rowDate(row,query.sort)}>{rowDate(row,query.sort)}</time>
+              <div class="catalog-actions">
+                <a data-catalog-edit href={catalogUrl(query,post.id)}>{work ? '处理改稿' : '编辑'}</a>
+                {canRead(post.data) && <a href={postUrl(post)} target="_blank" rel="noopener">查看</a>}
+                <details name="post-actions" class="catalog-more">
+                  <summary aria-label={'更多操作 · ' + post.data.title} title="更多操作">•••</summary>
+                  <div>
+                    <a href={'/admin/?history=' + encodeURIComponent(post.id) + '#history-panel'} data-history-trigger={post.id} data-history-title={post.data.title}>历史版本</a>
+                    {isListed(post.data) && <a href={'/shelf-admin/?book=' + encodeURIComponent(post.id)}>调整书架</a>}
+                    {!post.data.draft && !work && <form method="post" action={catalogUrl(query)} data-confirm={isScheduled(post.data) ? '取消预约并转为草稿？' : '下架并转为草稿？原文章链接将暂时不可用。'}>
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="revision" value={revisions.get(post.id)} />
+                      <input type="hidden" name="id" value={post.id} />
+                      <button type="submit">{isScheduled(post.data) ? '取消预约' : '下架为草稿'}</button>
+                    </form>}
+                    {!work && <form method="post" action={catalogUrl(query)} data-confirm={'将「' + post.data.title + '」移入文章回收站？之后可恢复。'}>
+                      <input type="hidden" name="intent" value="delete" />
+                      <input type="hidden" name="revision" value={revisions.get(post.id)} />
+                      <input type="hidden" name="id" value={post.id} />
+                      <button type="submit" class="admin-danger-text">移入回收站</button>
+                    </form>}
+                  </div>
+                </details>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div class="catalog-empty" hidden={page.total>0} data-catalog-empty>
+          {posts.length ? <p>没有匹配的文章。<a href="/admin/" data-clear-filter>清除筛选</a></p> :
+            <p>书架还是空的。<a href="/admin/posts/new/">写第一篇文章 →</a></p>}
+        </div>
+        {page.pages > 1 && <nav class="catalog-pager" aria-label="文章分页">
+          {page.page>1 && <a href={catalogUrl({...query,page:page.page-1})}>← 上一页</a>}
+          <span>共 {page.total} 篇 · 第 {page.page} / {page.pages} 页</span>
+          {page.page<page.pages && <a href={catalogUrl({...query,page:page.page+1})}>下一页 →</a>}
+        </nav>}
+      </div>
+    </div>}
 
     <section
       id="history-panel"
@@ -321,7 +359,7 @@ const activePostsDir = postsDir();
       </div>
     </section>
 
-    <section id="trash-panel" class="admin-panel admin-trash">
+    {trash && <section id="trash-panel" class="admin-panel admin-trash">
       <div class="admin-panel__head">
         <h2>回收站（{trashItems.length}）</h2>
         <span class="admin-note">保存在本站回收站，完整备份中也会包含这些文件</span>
@@ -388,18 +426,20 @@ const activePostsDir = postsDir();
           )
         }
       </div>
-    </section>
+    </section>}
   </div>
 </Base>
 
 <script>
   import { formatTime as fmtTime, snapshotReason } from '../../lib/admin/timeline';
 
-  for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm]')) {
-    form.addEventListener('submit', (event) => {
-      if (!window.confirm(form.dataset.confirm ?? '确定？')) event.preventDefault();
-    });
-  }
+  import '../../lib/admin/catalog-ui';
+  import { catalogParams, catalogQuery } from '../../lib/admin/catalog';
+
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (form instanceof HTMLFormElement && form.dataset.confirm && !window.confirm(form.dataset.confirm)) event.preventDefault();
+  });
 
   const historyPanel = document.querySelector<HTMLElement>('[data-history-panel]');
   const historyHeading = document.querySelector<HTMLElement>('[data-history-heading]');
@@ -407,6 +447,21 @@ const activePostsDir = postsDir();
   const historyClose = document.querySelector<HTMLAnchorElement>('[data-history-close]');
   const trashPreviewBox = document.querySelector<HTMLElement>('[data-trash-preview-box]');
 
+  const drawer = document.createElement('dialog');
+  drawer.className = 'catalog-history';
+  drawer.setAttribute('aria-label','文章历史版本');
+  if (historyPanel) {
+    historyPanel.before(drawer);
+    drawer.append(historyPanel);
+    if (!historyPanel.hidden) drawer.showModal();
+  }
+  let historyRequest = 0;
+  drawer.addEventListener('close', () => {
+    historyRequest++;
+    if (historyPanel) historyPanel.hidden = true;
+    if (new URLSearchParams(location.search).has('history')) history.replaceState(null,'','/admin/');
+  });
+  drawer.addEventListener('click', e => { if (e.target === drawer) drawer.close(); });
   function escapeHtml(text: string) {
     return text
       .replace(/&/g, '&amp;')
@@ -417,10 +472,14 @@ const activePostsDir = postsDir();
 
   async function loadHistoryDrawer(slug: string, title?: string) {
     if (!historyPanel || !historyHeading || !historyBody) return;
+    const request = ++historyRequest;
     historyPanel.hidden = false;
+    historyPanel.querySelector('[data-history-snapshot-form]')?.remove();
+    if (!drawer.open) drawer.showModal();
+    drawer.scrollTop = 0;
     historyHeading.textContent = `历史版本：${title || slug}`;
     historyBody.innerHTML = '<p class="admin-note">正在读取快照…</p>';
-    historyPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
 
     try {
       const res = await fetch(`/api/admin/history/?slug=${encodeURIComponent(slug)}`);
@@ -429,6 +488,7 @@ const activePostsDir = postsDir();
         revision?: string;
         error?: string;
       };
+      if (request !== historyRequest) return;
       if (!res.ok) {
         historyBody.innerHTML = `<p class="admin-error">${escapeHtml(data.error ?? '读取失败')}</p>`;
         return;
@@ -467,100 +527,119 @@ const activePostsDir = postsDir();
         `;
       }
     } catch {
-      historyBody.innerHTML = '<p class="admin-error">无法连接服务器</p>';
+      if (request === historyRequest) historyBody.innerHTML = '<p class="admin-error">无法连接服务器</p>';
     }
   }
 
-  if (historyClose && historyPanel) {
-    historyClose.addEventListener('click', (event) => {
-      event.preventDefault();
-      historyPanel.hidden = true;
-    });
-  }
-
-  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-history-trigger]')) {
-    link.addEventListener('click', (event) => {
-      const slug = link.dataset.historyTrigger;
-      if (!slug) return;
-      event.preventDefault();
-      void loadHistoryDrawer(slug, link.dataset.historyTitle);
-    });
-  }
+  historyClose?.addEventListener('click', event => {
+    event.preventDefault();
+    drawer.close();
+  });
+  document.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element).closest<HTMLAnchorElement>('[data-history-trigger]');
+    const slug = link?.dataset.historyTrigger;
+    if (!slug || !link) return;
+    event.preventDefault();
+    const menu = link.closest('details');
+    if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+    void loadHistoryDrawer(slug, link.dataset.historyTitle);
+  });
 
   if (historyBody) {
     historyBody.addEventListener('click', async (event) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) return;
-
-      const snapSlug = target.getAttribute('data-js-snap');
-      if (snapSlug) {
-        const res = await fetch('/api/admin/history/', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action: 'snapshot', slug: snapSlug }),
-        });
-        if (res.ok) await loadHistoryDrawer(snapSlug);
-        return;
-      }
-
-      const previewId = target.getAttribute('data-js-snap-preview');
-      const slug = target.getAttribute('data-slug') ?? '';
-      if (previewId && slug) {
-        const slot = historyBody.querySelector<HTMLElement>('[data-js-preview-slot]');
-        if (!slot) return;
-        slot.innerHTML = '<p class="admin-note">正在渲染快照…</p>';
-        const res = await fetch(
-          `/api/admin/history/?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(previewId)}`,
-        );
-        const json = (await res.json()) as {
-          snapshot?: { id: string; createdAt: string; content: string; html: string };
-          error?: string;
-        };
-        if (!res.ok || !json.snapshot) {
-          slot.innerHTML = `<p class="admin-error">${escapeHtml(json.error ?? '读取失败')}</p>`;
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement) || !target.matches('[data-js-snap],[data-js-snap-preview],[data-js-snap-restore]')) return;
+      const request = ++historyRequest;
+      const controls = [...historyBody.querySelectorAll('button')];
+      for (const button of controls) button.disabled = true;
+      try {
+        const snapSlug = target.getAttribute('data-js-snap');
+        if (snapSlug) {
+          const res = await fetch('/api/admin/history/', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'snapshot', slug: snapSlug }),
+          });
+          if (request !== historyRequest) return;
+          if (!res.ok) throw new Error();
+          await loadHistoryDrawer(snapSlug);
           return;
         }
-        const snap = json.snapshot;
-        slot.innerHTML = `
-          <div class="admin-snapshot-preview">
-            <div class="admin-panel__head">
-              <strong>快照预览：${escapeHtml(fmtTime(snap.createdAt))}</strong>
-              <button type="button" class="admin-primary" data-js-snap-restore="${escapeHtml(snap.id)}" data-slug="${escapeHtml(slug)}">还原此版本</button>
-            </div>
-            <div class="admin-preview prose">${snap.html}</div>
-            <details class="admin-raw">
-              <summary>查看原始 Markdown</summary>
-              <pre><code>${escapeHtml(snap.content)}</code></pre>
-            </details>
-          </div>
-        `;
-        return;
-      }
 
-      const restoreId = target.getAttribute('data-js-snap-restore');
-      if (restoreId && slug) {
-        if (!window.confirm('确定还原到这个历史版本？（当前内容会先自动创建一份快照）')) return;
-        const res = await fetch('/api/admin/history/', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action: 'restore', slug, id: restoreId, revision: historyBody.dataset.revision }),
-        });
-        if (res.ok) {
-          window.location.href = `/admin/?msg=${encodeURIComponent('已还原 ' + slug + ' 到历史快照')}`;
-        } else {
-          const err = (await res.json().catch(() => ({}))) as { error?: string };
-          window.alert(err.error ?? '还原失败');
+        const previewId = target.getAttribute('data-js-snap-preview');
+        const slug = target.getAttribute('data-slug') ?? '';
+        if (previewId && slug) {
+          const slot = historyBody.querySelector<HTMLElement>('[data-js-preview-slot]');
+          if (!slot) return;
+          slot.innerHTML = '<p class="admin-note">正在渲染快照…</p>';
+          slot.scrollIntoView({block:'nearest'});
+          const res = await fetch(
+            `/api/admin/history/?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(previewId)}`,
+          );
+          const json = (await res.json()) as {
+            snapshot?: { id: string; createdAt: string; content: string; html: string };
+            error?: string;
+          };
+          if (request !== historyRequest) return;
+          if (!res.ok || !json.snapshot) {
+            slot.innerHTML = `<p class="admin-error">${escapeHtml(json.error ?? '读取失败')}</p>`;
+            return;
+          }
+          const snap = json.snapshot;
+          slot.innerHTML = `
+            <div class="admin-snapshot-preview">
+              <div class="admin-panel__head">
+                <strong>快照预览：${escapeHtml(fmtTime(snap.createdAt))}</strong>
+                <button type="button" class="admin-primary" data-js-snap-restore="${escapeHtml(snap.id)}" data-slug="${escapeHtml(slug)}">还原此版本</button>
+              </div>
+              <div class="admin-preview prose">${snap.html}</div>
+              <details class="admin-raw">
+                <summary>查看原始 Markdown</summary>
+                <pre><code>${escapeHtml(snap.content)}</code></pre>
+              </details>
+            </div>
+          `;
+          return;
         }
+
+        const restoreId = target.getAttribute('data-js-snap-restore');
+        if (restoreId && slug) {
+          if (!window.confirm('确定还原到这个历史版本？（当前内容会先自动创建一份快照）')) return;
+          const res = await fetch('/api/admin/history/', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'restore', slug, id: restoreId, revision: historyBody.dataset.revision }),
+          });
+          if (res.ok) {
+            const back = catalogParams(catalogQuery(new URLSearchParams(location.search)));
+            back.set('msg','已还原 ' + slug + ' 到历史快照');
+            location.assign('/admin/?' + back);
+          } else {
+            const err = (await res.json().catch(() => ({}))) as { error?: string };
+            window.alert(err.error ?? '还原失败');
+          }
+        }
+      } catch {
+        if (request === historyRequest) {
+          historyBody.querySelector('[data-js-preview-slot]')?.replaceChildren();
+          window.alert('未收到有效结果。请检查连接并重新打开历史版本，核实后再操作。');
+        }
+      } finally {
+        for (const button of controls) button.disabled = false;
       }
     });
   }
 
+  let trashRequest = 0;
   for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-trash-preview]')) {
     link.addEventListener('click', async (event) => {
       const id = link.dataset.trashPreview;
       if (!id || !trashPreviewBox) return;
       event.preventDefault();
+      const request = ++trashRequest;
       trashPreviewBox.hidden = false;
+      trashPreviewBox.scrollIntoView({block:'nearest'});
       trashPreviewBox.innerHTML = '<p class="admin-note">正在读取回收站条目…</p>';
       try {
         const res = await fetch(`/api/admin/trash/?id=${encodeURIComponent(id)}`);
@@ -568,6 +647,7 @@ const activePostsDir = postsDir();
           item?: { id: string; title: string; html: string };
           error?: string;
         };
+        if (request !== trashRequest) return;
         if (!res.ok || !json.item) {
           trashPreviewBox.innerHTML = `<p class="admin-error">${escapeHtml(json.error ?? '读取失败')}</p>`;
           return;
@@ -586,7 +666,7 @@ const activePostsDir = postsDir();
           </div>
         `;
       } catch {
-        trashPreviewBox.innerHTML = '<p class="admin-error">无法连接服务器</p>';
+        if (request === trashRequest) trashPreviewBox.innerHTML = '<p class="admin-error">无法连接服务器</p>';
       }
     });
   }

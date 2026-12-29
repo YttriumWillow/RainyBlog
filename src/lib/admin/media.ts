@@ -27,6 +27,26 @@ export async function previewImage(data:Buffer) {
     .webp({quality:86}).toBuffer({resolveWithObject:true});
 }
 
+/** 小图供后台列表使用。动画取首帧，原图与站点预览图保持不变。 */
+export async function thumbnailImage(data:Buffer) {
+  return sharp(data,imageInput).autoOrient().resize({width:240,height:240,fit:'inside',withoutEnlargement:true})
+    .webp({quality:76}).toBuffer();
+}
+
+type FileStamp = {size:number; mtimeMs:number; ctimeMs?:number; ino?:number};
+type ImageFacts = {hash:string; bytes:number; width:number; height:number; format:string; animated:boolean; metadata:boolean};
+// 仅保存摘要和尺寸，不保留原图。文件改变时由大小和修改时间使缓存失效。
+const factsCache = new Map<string,ImageFacts>();
+const FACTS_CACHE_LIMIT = 2500;
+async function imageFacts(data:Buffer):Promise<ImageFacts> {
+  const meta=await sharp(data,imageInput).metadata().catch(()=>null);
+  const rotated=meta?.orientation && meta.orientation>=5;
+  let width=meta?.width??0, height=meta?.pageHeight??meta?.height??0;
+  if(rotated) [width,height]=[height,width];
+  return {hash:digest(data),bytes:data.length,width,height,format:meta?.format==='heif'?'avif':meta?.format??'未知',
+    animated:(meta?.pages??1)>1,metadata:!!(meta?.exif||meta?.xmp||meta?.iptc)};
+}
+
 type Ref = { label:string; href?:string };
 type MediaInfo = {
   src:string; name:string; bytes:number; width:number; height:number; format:string; animated:boolean;
@@ -64,9 +84,18 @@ export function mediaReferences(files:Files) {
   }
   const find = (text:string) => [...new Set([...text.matchAll(srcPattern)].map(m=>normalize(m[0])).filter(Boolean))];
   const titles = new Map<string,string>();
-  for (const [key,bytes] of files) {
-    if (!/^posts\/.*\.md$/.test(key)) continue;
-    try { titles.set(key.slice(6,-3),String(parseFrontmatter(bytes.toString()).frontmatter.title || '')); } catch { /* 仍保护原文匹配 */ }
+  // 书架配置通常只引用少数文章。取书封标签时再读相应标题。
+  function titleFor(id:string) {
+    if (!titles.has(id)) {
+      const source = files.get('posts/'+id+'.md');
+      let title = id;
+      if (source) {
+        try { title = String(parseFrontmatter(source.toString()).frontmatter.title || id); }
+        catch { /* 文件异常时仍显示编号 */ }
+      }
+      titles.set(id,title);
+    }
+    return titles.get(id)!;
   }
   for (const [key,bytes] of files) {
     if (!refFile(key)) continue;
@@ -79,6 +108,7 @@ export function mediaReferences(files:Files) {
         const id = working ? key.slice(8,-5) : key.slice(6,-3);
         const text = working ? loadJson(bytes).text : raw;
         const {frontmatter,content} = parseFrontmatter(text,{frontmatter:'remove'});
+        if (!working) titles.set(id,String(frontmatter.title || id));
         const title = (working?'改稿 · ':'') + '《'+String(frontmatter.title || id)+'》';
         const href = '/admin/posts/'+encodeURIComponent(id)+'/';
         for (const src of find(String(frontmatter.hero ?? ''))) add(src,title+' 头图',href);
@@ -90,7 +120,7 @@ export function mediaReferences(files:Files) {
         }
       } else if (key==='shelf-display.json' || key==='shelf-layout.json') {
         for (const [id,book] of Object.entries(loadJson(bytes).books??{})) {
-          for (const src of find(JSON.stringify(book))) add(src,'《'+(titles.get(id)||id)+'》 书封','/shelf-admin/?book='+encodeURIComponent(id));
+          for (const src of find(JSON.stringify(book))) add(src,'《'+titleFor(id)+'》 书封','/shelf-admin/?book='+encodeURIComponent(id));
         }
       } else if (key==='site.json') {
         const site=loadJson(bytes);
@@ -106,23 +136,38 @@ export function mediaReferences(files:Files) {
 }
 
 export async function mediaItems(files:Files, keys: Iterable<string> = files.keys(),
-  read: (key:string) => Promise<Buffer> = async key => files.get(key)!) {
+  read: (key:string) => Promise<Buffer> = async key => files.get(key)!,
+  stamps?:ReadonlyMap<string,FileStamp>, scope='') {
   const refs=mediaReferences(files), names=readNames(files.get('media.json'));
   const seen=new Map<string,string>(), items:MediaInfo[]=[];
   const ordered=[...keys].filter(key=>activeImage(key)).sort((a,b)=>b.localeCompare(a));
+  const facts = new Map<string,ImageFacts>();
+  // 限制并发，避免首次打开图库时同时解码大量图片。
+  let cursor=0;
+  await Promise.all(Array.from({length:Math.min(4,ordered.length)},async()=>{
+    while(cursor<ordered.length) {
+      const key=ordered[cursor++], stamp=stamps?.get(key);
+      const cacheKey=stamp ? JSON.stringify([scope,key,stamp.size,stamp.mtimeMs,stamp.ctimeMs,stamp.ino]) : '';
+      let fact=cacheKey ? factsCache.get(cacheKey) : undefined;
+      if(!fact) {
+        fact=await imageFacts(await read(key));
+        if(cacheKey) {
+          if(factsCache.size>=FACTS_CACHE_LIMIT) factsCache.delete(factsCache.keys().next().value!);
+          factsCache.set(cacheKey,fact);
+        }
+      }
+      facts.set(key,fact);
+    }
+  }));
   for (const key of ordered) {
-    const data = await read(key);
+    const fact=facts.get(key)!;
     const src=activeImage(key), trashed=key.startsWith(trashPrefix), builtin=key.startsWith('artwork/');
     const filename=path.basename(src);
-    const hash=digest(data),duplicateOf=trashed?undefined:seen.get(hash);
+    const hash=fact.hash,duplicateOf=trashed?undefined:seen.get(hash);
     if (!trashed&&!duplicateOf) seen.set(hash,src);
-    const meta=await sharp(data,imageInput).metadata().catch(()=>null);
-    const rotated = meta?.orientation && meta.orientation>=5;
-    let width=meta?.width??0, height=meta?.pageHeight??meta?.height??0;
-    if(rotated) [width,height]=[height,width];
-    items.push({src,name:names[filename] || filename,bytes:data.length,width,height,
-      format:meta?.format==='heif'?'avif':meta?.format??'未知',animated:(meta?.pages??1)>1,
-      metadata:!!(meta?.exif||meta?.xmp||meta?.iptc), duplicateOf,trashed,builtin,refs:refs.get(src)??[]});
+    items.push({src,name:names[filename] || filename,bytes:fact.bytes,
+      width:fact.width,height:fact.height,format:fact.format,animated:fact.animated,metadata:fact.metadata,
+      duplicateOf,trashed,builtin,refs:refs.get(src)??[]});
   }
   return items;
 }

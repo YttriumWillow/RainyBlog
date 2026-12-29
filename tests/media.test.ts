@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { mediaItems, mediaReferences, originalName, processImage, transformMedia, trashPrefix } from '../src/lib/admin/media';
+import { mediaItems, mediaReferences, originalName, processImage, thumbnailImage, transformMedia, trashPrefix } from '../src/lib/admin/media';
 
 const isolated = vi.hoisted(() => ({ root: '' }));
 vi.mock('../src/lib/content/paths', () => ({
@@ -73,6 +73,28 @@ describe('media library', () => {
     const item = (await mediaItems(files)).find(i => i.src === src)!;
     expect(item).toMatchObject({ name: '雨.png', width: 12, height: 8, animated: false });
     expect(item.refs.length).toBeGreaterThanOrEqual(9);
+  });
+  it('reuses unchanged image facts and rereads only changed files', async () => {
+    const files=fixture();
+    const stamps=new Map([[src.slice(1),{size:png.length,mtimeMs:1}],[other.slice(1),{size:second.length,mtimeMs:1}]]);
+    const read=vi.fn(async (key:string)=>files.get(key)!);
+    const first=await mediaItems(files,stamps.keys(),read,stamps,'isolated-cache-test');
+    expect(read).toHaveBeenCalledTimes(2);
+    read.mockClear();
+    expect(await mediaItems(files,stamps.keys(),read,stamps,'isolated-cache-test')).toEqual(first);
+    expect(read).not.toHaveBeenCalled();
+    stamps.set(src.slice(1),{size:second.length,mtimeMs:2});
+    files.set(src.slice(1),second);
+    const updated=await mediaItems(files,stamps.keys(),read,stamps,'isolated-cache-test');
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(updated.find(i=>i.src===src)).toMatchObject({width:8,height:12,bytes:second.length});
+    expect(updated.some(i=>i.duplicateOf)).toBe(true);
+  });
+  it('makes compact first-frame thumbnails without enlarging originals', async () => {
+    const large=await sharp({create:{width:1200,height:600,channels:3,background:'#2255cc'}}).png().toBuffer();
+    const thumb=await thumbnailImage(large);
+    expect(await sharp(thumb).metadata()).toMatchObject({width:240,height:120,format:'webp'});
+    expect(await sharp(await thumbnailImage(png)).metadata()).toMatchObject({width:12,height:8});
   });
   it('converts deterministically and updates files, references and working bases', async () => {
     const files = fixture(), input = { kind: 'convert', sources: [src, other], format: 'webp', quality: 80, strip: true };

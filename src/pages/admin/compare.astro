@@ -1,13 +1,11 @@
 ---
-import AdminNav from '../../components/AdminNav.astro';
-import Base from '../../layouts/Base.astro';
+import Base from '../../layouts/Admin.astro';
 import { compareText, selectVersions, type Comparison } from '../../lib/admin/compare';
 import { checkFileName } from '../../lib/content/files';
 import { listSnapshots, readSnapshot, type SnapshotInfo } from '../../lib/content/history';
 import { applyScheduledEdits, readEditor } from '../../lib/content/working';
 import { statusLabel } from '../../lib/content/publication';
 import { formatTime, snapshotReason } from '../../lib/admin/timeline';
-import '../../styles/admin.css';
 
 Astro.response.headers.set('Cache-Control', 'no-store');
 const id = (Astro.url.searchParams.get('id') ?? '').trim();
@@ -60,9 +58,8 @@ if (id) {
 const label = (snapshot: SnapshotInfo) => formatTime(snapshot.createdAt) + ' · ' + snapshotReason(snapshot.reason);
 ---
 
-<Base title="文章版本对比" noindex>
+<Base title="文章版本对比">
   <div class="admin wrap">
-    <AdminNav />
     <h1>文章版本对比</h1>
     <p class="admin-note">版本时间均为北京时间。左侧行号对应原版本，右侧行号对应目标版本。</p>
     <form method="get" action="/admin/compare/" class="compare__form">

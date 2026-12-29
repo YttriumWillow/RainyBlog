@@ -4,42 +4,67 @@ import { IMAGE_ACCEPT } from '../lib/images';
 import '../styles/site-fields.css';
 ---
 <div class="site-fields" data-site-fields>
-  <section class="site-fields-section">
-    <h2>站点基本信息</h2>
-    <div class="site-fields-grid">
-      <label>站名<input data-field="title" maxlength="100" /></label>
-      <label>签名<input data-field="tagline" maxlength="160" /></label>
-      <label>作者<input data-field="author" maxlength="100" /></label>
-      <label>GitHub 地址<input data-field="github" type="url" placeholder="https://github.com/…" /></label>
-      <label>联系方式<input data-field="contact" placeholder="邮箱或 HTTPS 地址" /></label>
-      <label class="site-fields-wide">站点简介<textarea data-field="description" rows="3"></textarea></label>
-    </div>
-    <div class="site-fields-images">
-      {(['logo','avatar'] as const).map(key => <div class="site-image-field">
-        <label>{key === 'logo' ? 'Logo' : '头像'}<input data-field={key} placeholder="/uploads/… 或 https://…" /></label>
-        <img data-image={key} alt="" hidden referrerpolicy="no-referrer" />
-        <div class="site-fields-actions">
-          <button type="button" data-browse={key}>选择图片</button>
-          <button type="button" data-upload={key}>上传</button>
-          <input type="file" data-file={key} accept={IMAGE_ACCEPT} hidden />
-          <button type="button" data-clear={key}>清除</button>
+  <section class="site-fields-section" id="identity" data-pane aria-label="基本信息">
+    <div class="identity-grid">
+      <div class="settings-group">
+        <h2>站点信息</h2>
+        <label>站名<input data-field="title" required maxlength="100" /></label>
+        <label>签名<input data-field="tagline" maxlength="160" placeholder="显示在站名旁，可留空" /></label>
+        <label>站点简介<textarea data-field="description" required maxlength="2048" rows="3"></textarea></label>
+        <div class="image-pair">
+          {(['logo','avatar'] as const).map(key => <div class="site-image-field">
+            <div class="identity-image">
+              <span>{key === 'logo' ? '站点标志' : '作者头像'}</span>
+              <img data-image={key} alt="" hidden referrerpolicy="no-referrer" />
+            </div>
+            <div class="site-fields-actions">
+              <button type="button" data-browse={key}>选图</button>
+              <button type="button" data-upload={key}>上传</button>
+              <input type="file" data-file={key} accept={IMAGE_ACCEPT} hidden />
+              <button type="button" data-clear={key}>清除</button>
+            </div>
+            <label><span class="desk-sr">{key === 'logo' ? '标志' : '头像'}图片地址</span>
+              <input data-field={key} placeholder="或粘贴图片地址" />
+            </label>
+          </div>)}
         </div>
-      </div>)}
+        <output data-image-status role="status"></output>
+      </div>
+      <div class="identity-author">
+        <div class="settings-group">
+          <h2>作者信息</h2>
+          <label>作者<input data-field="author" maxlength="100" placeholder="用于关于页和页脚" /></label>
+          <label>联系方式<input data-field="contact" placeholder="邮箱或 HTTPS 地址" /></label>
+          <label>GitHub 地址<input data-field="github" type="url" placeholder="https://github.com/…" /></label>
+        </div>
+        <aside class="identity-proof" aria-label="站点名片预览">
+          <span>名片预览</span>
+          <div><img data-proof-logo alt="" hidden referrerpolicy="no-referrer" /><strong data-proof-title></strong></div>
+          <p data-proof-tagline></p>
+          <p data-proof-description></p>
+          <small data-proof-author></small>
+        </aside>
+      </div>
     </div>
-    <output data-image-status role="status" aria-live="polite"></output>
   </section>
-  <section class="site-fields-section">
-    <h2>导航</h2><p>调整顺序会同步到站点导航。</p>
+  <section class="site-fields-section settings-group" id="navigation" data-pane aria-label="导航菜单" hidden>
+    <header class="settings-row"><div><h2>导航菜单</h2><p>前台按以下顺序显示。站内路径以 / 开头，站外链接使用 HTTPS。</p></div>
+      <button type="button" data-nav-add>＋ 添加导航</button>
+    </header>
+    <nav class="nav-proof" data-nav-proof aria-label="导航预览"></nav>
     <div data-nav-list></div>
-    <button type="button" data-nav-add>添加导航</button>
+    <p>新建页面时可直接<a href="#pages" data-section-link>加入导航</a>。</p>
   </section>
-  <section class="site-fields-section">
-    <h2>自定义页面</h2><p>页面使用 Markdown，地址为 /p/页面标识/。</p>
+  <section class="site-fields-section settings-group" id="pages" data-pane aria-label="自定义页面" hidden>
+    <header class="settings-row"><div><h2>自定义页面</h2><p>适合友链、项目集等独立内容，保存后公开，不在书架上展示。</p></div>
+      <button type="button" data-page-add>＋ 新建页面</button>
+    </header>
     <div data-page-list></div>
-    <button type="button" data-page-add>添加页面</button>
+    <p data-page-empty>还没有独立页面。新建后可把它加入<a href="#navigation" data-section-link>导航菜单</a>。</p>
+    <output data-page-status role="status"></output>
   </section>
   <dialog class="media-dialog site-photo-dialog" data-photo-dialog aria-label="选择站点图片">
-    <header><h2>选择图片</h2><button type="button" data-photo-close aria-label="关闭">×</button></header>
+    <header><h2>选择站点图片</h2><button type="button" data-photo-close aria-label="关闭">×</button></header>
     <PhotoBrowser />
   </dialog>
 </div>

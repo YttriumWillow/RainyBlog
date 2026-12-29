@@ -19,6 +19,8 @@ export const digest = (text: string) => createHash('sha256').update(text).digest
 const sourcePath = (id: string) => path.join(postsDir(), id + '.md');
 const workPath = (id: string) => path.join(workingDir(), id + '.json');
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
+// 只保留摘要和生效时间，每次重读以检测外部修改。到期后仍然加锁并重读正式版和改稿。
+const scheduleCache = new Map<string, { hash: string; due: number }>();
 export class RevisionConflict extends Error {
   constructor(message = '此文已在别处更新，当前输入已保留。请对照最新版本再保存。') { super(message); }
 }
@@ -139,9 +141,13 @@ export async function applyScheduledEdits(now = Date.now()) {
   let names: string[];
   try { names = await readdir(workingDir()); }
   catch (error) {
+    if (missing(error)) scheduleCache.clear();
     if (!missing(error)) problems.push({ file: 'working', message: '无法读取改稿目录，请检查访问权限' });
     return problems;
   }
+  const dir = workingDir();
+  const present = new Set(names.filter(name => name.endsWith('.json')).map(name => path.join(dir, name)));
+  for (const key of scheduleCache.keys()) if (!present.has(key)) scheduleCache.delete(key);
   for (const name of names) {
     if (!name.endsWith('.json')) continue;
     const id = name.slice(0, -5);
@@ -149,8 +155,15 @@ export async function applyScheduledEdits(now = Date.now()) {
     try {
       const raw = await readWork(id);
       if (!raw) continue;
-      const pending = parseWork(raw);
-      if (pending.data.draft || publicationTime(pending.data) > now) continue;
+      const key = path.join(dir, name);
+      const hash = digest(raw);
+      let schedule = scheduleCache.get(key);
+      if (!schedule || schedule.hash !== hash) {
+        const pending = parseWork(raw);
+        schedule = { hash, due: pending.data.draft ? Infinity : publicationTime(pending.data) };
+        scheduleCache.set(key, schedule);
+      }
+      if (schedule.due > now) continue;
       await withContentLock(contentRoot(), async () => {
         const { work, conflict, text } = await readEditor(id);
         if (!work || work.data.draft || publicationTime(work.data) > now) return;
@@ -171,13 +184,21 @@ export async function applyScheduledEdits(now = Date.now()) {
 export async function workingStates() {
   const states = new Map<string, { data: PostData; body: string; conflict: boolean; revision: string }>();
   const names = await readdir(workingDir()).catch(() => [] as string[]);
-  for (const name of names) {
-    if (!name.endsWith('.json')) continue;
-    const id = name.slice(0, -5);
-    try {
-      const { work, conflict, revision } = await readEditor(id);
-      if (work) states.set(id, { data: work.data, body: work.body, conflict, revision });
-    } catch { /* scanPosts 已汇总损坏的改稿 */ }
+  const files = names.filter(name => name.endsWith('.json'));
+  const entries: Array<readonly [string, { data: PostData; body: string; conflict: boolean; revision: string }] | null> = [];
+  let cursor = 0;
+  async function worker() {
+    while (cursor < files.length) {
+      const index = cursor++;
+      const name = files[index];
+      const id = name.slice(0, -5);
+      try {
+        const { work, conflict, revision } = await readEditor(id);
+        entries[index] = work ? [id, { data: work.data, body: work.body, conflict, revision }] : null;
+      } catch { /* scanPosts 已汇总损坏的改稿 */ }
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(16, files.length) }, worker));
+  for (const entry of entries) if (entry) states.set(entry[0], entry[1]);
   return states;
 }

@@ -6,9 +6,7 @@
  * 所以按需渲染下新写的文章不会出现（除非重新构建）。
  * 这里改成"请求到来时读文件"，于是后台保存完立刻就能在首页看到。
  *
- * 性能上不做任何假设：每次调用都 stat 一遍目录里的所有文件，
- * mtime 和大小都没变就复用上一次解析的结果（cache）。
- * 几十上百个文件 stat 一次是微秒级的事，换来的是"文件改了立刻生效"。
+ * 每次读取都核对文件信息。限制并发，避免大量文章冷启动时耗尽文件句柄。
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -54,7 +52,7 @@ interface CacheEntry {
   problem?: string;
 }
 
-const cache = new Map<string, CacheEntry>();
+const cache = new Map<string, CacheEntry & { ctimeMs: number; ino: number }>();
 
 function extractExtraFrontmatter(rawFrontmatter: string): Record<string, unknown> | undefined {
   if (!rawFrontmatter.trim()) return undefined;
@@ -116,28 +114,31 @@ export async function scanPosts(): Promise<{ posts: Post[]; problems: PostProble
   const problems: PostProblem[] = scheduling;
   const alive = new Set<string>();
 
-  // 并行 stat + 读：文件之间互不依赖，谁先回来都行（最后统一排序）
-  await Promise.all(
-    files.map(async (name) => {
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < files.length) {
+      const name = files[cursor++];
       const id = name.slice(0, -'.md'.length);
       const filePath = path.join(dir, name);
       let info: Awaited<ReturnType<typeof stat>>;
       try {
         info = await stat(filePath);
       } catch {
-        return; // 列出来之后、读之前被删了：当作不存在
+        continue; // 列出来之后、读之前被删了：当作不存在
       }
       alive.add(filePath);
       const hit = cache.get(filePath);
-      const entry =
-        hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size
-          ? hit
-          : await readPost(filePath, id, info.mtimeMs, info.size);
-      cache.set(filePath, entry);
+      const { mtimeMs, ctimeMs, size, ino } = info;
+      let entry = hit;
+      if (!entry || entry.mtimeMs !== mtimeMs || entry.ctimeMs !== ctimeMs || entry.size !== size || entry.ino !== ino) {
+        entry = { ...await readPost(filePath, id, mtimeMs, size), ctimeMs, ino };
+        cache.set(filePath, entry);
+      }
       if (entry.post) posts.push(entry.post);
       else problems.push({ file: name, message: entry.problem ?? '未知错误' });
-    }),
-  );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(24, files.length) }, worker));
 
   // 清掉已经删掉或目录切换后不在当前目录的文件，免得缓存无限增长
   for (const key of [...cache.keys()]) if (!alive.has(key)) cache.delete(key);

@@ -1,52 +1,61 @@
-.settings.admin { max-width: 70rem; }
-.settings-title, .settings-rule-head, .settings-commit, .seed-controls {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem;
+.settings :is(.settings-commit,.seed-controls,.settings-row,.rule-list) { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.settings-row { justify-content: space-between; }
+.settings .desk-heading { margin-bottom: 1.15rem; }
+.settings-heading a { margin: 0; }
+.settings-heading a[aria-current], .settings .settings-row a { color: var(--accent-ink); }
+.settings-index a[data-changed]::after { position: absolute; content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); top: .6rem; right: -.32rem; }
+.settings-body, .settings .settings-pane, .settings :is(.settings-grid,.settings-group,.settings-rule,.settings-row) { min-width: 0; }
+.settings-group { padding: clamp(1rem,2vw,1.6rem); border: 1px solid var(--rule); border-radius: .35rem; background: var(--card); }
+.settings-group, .settings-rule { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; }
+.settings-group + .settings-group { margin-top: 1.25rem; }
+.settings-group h2 { font: 600 1.14rem/1.45 var(--font-serif); margin: 0; }
+.settings-group h2 + p { margin-top: .25rem; }
+.settings-group > p, .settings-group :is(.settings-row,details) p, .settings-group small, .settings-row a, .rule-list { color: var(--ink-2); font-size: .84rem; margin: 0; }
+.settings-group > .settings-tip { font-size: .8rem; color: var(--ink-3); }
+.settings-group label { display: grid; gap: .32rem; min-width: 0; color: var(--ink-2); font-size: .86rem; }
+.settings-group :is(input:not([type=file]),textarea,select), .settings-body button:not(.desk-cta,.media-dialog *) {
+  font: inherit; padding: .53rem .72rem; border: 1px solid var(--rule); background: var(--paper);
+  color: var(--ink); border-radius: .25rem; min-width: 0; max-width: 100%;
 }
-.settings-title { margin-bottom: 1rem; }
-.settings .settings-title h1 { margin: 0; }
-.settings-title a { font-size: .87rem; color: var(--ink-2); }
-.settings-layout { display: grid; grid-template-columns: 9rem minmax(0,1fr); gap: 1.5rem; align-items: start; }
-.settings-index { display: grid; position: sticky; top: calc(var(--header-h) + 1rem); font-size: .92rem; }
-.settings-index a { display: block; padding: .5rem .2rem; border-bottom: 1px solid var(--rule-soft); text-decoration: none; }
-.settings-index a:hover, .settings-pane a { color: var(--accent-ink); }
-.settings-body { min-width: 0; }
-.settings-body > .config-history { margin-top: 0; }
-.settings-body form, .settings-rule { display: grid; gap: 1.1rem; grid-template-columns: minmax(0,1fr); }
-.settings-body :where(#identity,.settings-pane) { scroll-margin-top: calc(var(--header-h) + 1rem); }
-.settings-pane { padding: clamp(.85rem, 2.5vw, 1.5rem); border: 1px solid var(--rule-soft); min-width: 0; }
-.settings-pane h2 { margin: 0 0 1rem; font-size: 1.2rem; }
-.settings-pane h3 { margin: 1.25rem 0 .5rem; font-size: 1.06rem; }
-.settings-pane > p, .settings-pane dl, .settings-pane details { font-size: .88rem; color: var(--ink-2); }
-.settings-pane dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,12rem),1fr)); gap: .8rem; }
-.settings-pane dd { margin: 0; font-weight: 600; color: var(--ink); }
-.settings-body :is(input[type=number],select,.settings-pane button) {
-  font: inherit; padding: .51rem .55rem; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; min-width: 0; max-width: 100%;
-}
-.settings-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .8rem; }
-.settings-grid label { display: grid; min-width: 0; gap: .25rem; color: var(--ink-2); }
-.settings-rule, .settings-grid { font-size: .87rem; }
-.settings-rule { padding: .85rem 0; gap: .5rem; border-top: 1px solid var(--rule-soft); }
-.settings-rule-head b { font: 600 1rem var(--font-serif); }
-.settings-rule-head select { padding: .28rem; border-color: transparent; color: var(--accent-ink); }
-.seed-controls { align-items: end; gap: .2rem; }
-.seed-controls label { flex: 1 0 4rem; }
-.settings-body .seed-controls button { padding-inline: .3rem; }
-.reading-proof { border-left: 2px solid var(--crimson); margin: 1.5rem auto .5rem; padding: .35rem 1.1rem; background: var(--paper-2); }
-.reading-proof h3 { margin-top: .45rem; }
+.settings-group :is(input:not([type=file]),select,textarea) { width: 100%; font-size: .925rem; line-height: 1.5; }
+.settings-group textarea { resize: vertical; }
+.settings-body button:not(.desk-cta,.media-dialog *) { font-size: .86rem; padding: .48rem .8rem; }
+.settings-body button:not(:disabled,.desk-cta,.media-dialog *):hover { background: var(--accent-soft); border-color: var(--crimson-soft); color: var(--accent-ink); }
+.settings-body button:disabled { opacity: .48; cursor: default; }
+.settings-body select { cursor: pointer; }
+.settings-grid, .rule-scope { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1rem; }
+.rule-scope { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.rule-scope select { font-weight: 550; }
+.settings .seed-controls { align-items: end; gap: .35rem; }
+.seed-controls label { flex: 1 1 4rem; }
+.settings-body .seed-controls button { padding-inline: .5rem; }
+.rule-summary { padding: .8rem .95rem; border-left: 2px solid var(--crimson-soft); background: var(--paper-2); }
+.rule-list:empty { display: none; }
+.reading-proof { border-left: 2px solid var(--crimson); width: 100%; margin: 1.2rem auto; padding: 1.25rem 1.45rem; background: var(--paper-2); }
+.reading-proof h3 { margin: 0 0 .85rem; font-family: 'Rainy Han Serif',var(--font-serif); }
 .reading-proof code { font-family: var(--font-code); font-size: .86em; }
-.settings-commit { padding: .8rem .9rem; position: sticky; bottom: 0; background: var(--paper); z-index: 2; border-top: 1px solid var(--rule-strong); }
-.settings-commit output { font-size: .9rem; flex: 1 1 9rem; max-height: 8em; overflow: auto; }
-.settings-commit button { font: inherit; padding: .42rem 1.2rem; background: var(--crimson); color: var(--on-crimson); border: 1px solid var(--crimson); }
-.settings-body button:disabled { opacity: .52; cursor: default; }
-.settings-body button:not(:disabled), .settings-body select, .settings-body summary { cursor: pointer; }
-@media (max-width: 960px) {
-  .settings-layout { grid-template-columns: minmax(0,1fr); gap: .3rem; }
-  .settings-index { position: static; display: flex; gap: .2rem .9rem; flex-wrap: wrap; }
-  .settings-index a { padding: .2rem; }
-}
-@media (max-width: 720px) {
-  .settings-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.settings-group dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .9rem; margin: 0; }
+.settings-group dl div { border-block-start: 1px solid var(--rule); padding-top: .65rem; }
+.settings-group dt { font-size: .81rem; color: var(--ink-2); }
+.settings-group dd { margin: 0; font-weight: 550; }
+.settings .settings-commit { padding: .98rem 0; position: sticky; bottom: 0; background: var(--paper); z-index: 3; border-top: 1px solid var(--rule); margin-top: 1.3rem; }
+.settings-commit output { font-size: .86rem; color: var(--ink-2); flex: 1 1 9rem; max-height: 6rem; overflow: auto; }
+.settings-commit output[data-error] { color: var(--accent-ink); }
+.settings .settings-commit button { white-space: nowrap; }
+@media(max-width: 49rem) {
+  .settings-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .85rem; }
   .settings-grid label { align-content: end; }
-  .settings-grid input, .settings-grid select { width: 100%; }
-  .settings-commit { padding-inline: 0; }
+  .settings-index { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .12rem .45rem; padding-bottom: .65rem; margin-bottom: 1rem; }
+  .settings-index a { text-align: center; padding-block: .48rem; font-size: .86rem; }
+  .settings-index a[aria-current] { background: var(--accent-soft); border-radius: .25rem; border-color: transparent; }
+  .settings-index a[data-changed]::after { right: .3rem; top: .4rem; }
+  .settings .settings-commit { padding-block: .7rem; gap: .5rem; justify-content: flex-end; }
+}
+@media(max-width: 34rem) {
+  .settings-commit output { font-size: .8rem; }
+  .settings-commit:has([data-discard]:not([hidden])) output { flex-basis: 100%; }
+  .settings-body .settings-commit button { padding: .48rem .8rem; }
+  .settings .seed-controls { display: grid; grid-template-columns: 1fr auto; }
+  .settings-body .seed-controls button { font-size: .78rem; padding-inline: .36rem; }
+  .settings-group :is(input:not([type=file]),select,textarea) { font-size: 1rem; padding-inline: .45rem; }
 }

@@ -1,21 +1,21 @@
 ---
-import AdminNav from '../../../components/AdminNav.astro';
 import ClearSavedDraft from '../../../components/ClearSavedDraft.astro';
 import PostForm from '../../../components/PostForm.astro';
-import Base from '../../../layouts/Base.astro';
+import Base from '../../../layouts/Admin.astro';
+import { catalogParams, catalogQuery, catalogUrl } from '../../../lib/admin/catalog';
 import { afterSave, parsePostForm, readPostForm, toFormValues } from '../../../lib/admin/form';
 import { assertSameOrigin } from '../../../lib/auth/guard';
 import { createSnapshot, listSnapshots } from '../../../lib/content/history';
-import { getPost } from '../../../lib/content/posts';
+import { scanPosts } from '../../../lib/content/posts';
 import { statusLabel } from '../../../lib/content/publication';
 import { changeLive, commitEdit, discardWorking, readEditor, restoreArticle, RevisionConflict } from '../../../lib/content/working';
 import { deletePost } from '../../../lib/content/write';
-import { decodeParam, writingCategories } from '../../../lib/posts';
+import { decodeParam } from '../../../lib/posts';
 import { formatTime, snapshotReason } from '../../../lib/admin/timeline';
-import '../../../styles/admin.css';
 
 const id = decodeParam(Astro.params.id);
-const post = await getPost(id, { drafts: true });
+const { posts } = await scanPosts();
+const post = posts.find(entry => entry.id === id);
 if (!post) {
   Astro.response.status = 404;
   return Astro.rewrite('/404');
@@ -24,13 +24,19 @@ if (!post) {
 let editor;
 try { editor = await readEditor(id); }
 catch {
-  return new Response('无法读取当前文章或其改稿。请在数据管理中备份后检查文件。', { status: 409 });
+  return new Response('无法读取当前文章或其改稿。请在「备份与恢复」中备份后检查文件。', { status: 409 });
 }
 const source = editor.work ?? editor.live;
 let values = toFormValues(source.data, source.body);
 let errors: string[] = [];
 let conflict = editor.conflict;
-const editPath = '/admin/posts/' + encodeURIComponent(id) + '/';
+const query = catalogQuery(Astro.url.searchParams);
+const editPath = catalogUrl(query,id);
+const edited = (message: string) => {
+  const params = catalogParams(query);
+  params.set('msg',message);
+  return '/admin/posts/' + encodeURIComponent(id) + '/?' + params;
+};
 
 if (Astro.request.method === 'POST') {
   const denied = assertSameOrigin(Astro.request);
@@ -43,17 +49,17 @@ if (Astro.request.method === 'POST') {
       case 'delete':
         await changeLive(id, revision);
         await deletePost(id);
-        return Astro.redirect('/admin/?msg=' + encodeURIComponent('已移入回收站 · ' + post.data.title), 303);
+        return Astro.redirect(afterSave(form,'已移入回收站 · ' + post.data.title,catalogParams(query)), 303);
       case 'snapshot':
         await createSnapshot(id, 'manual');
-        return Astro.redirect(editPath + '?msg=' + encodeURIComponent('已为正式文件创建快照'), 303);
+        return Astro.redirect(edited('已为正式文件创建快照'), 303);
       case 'restore-snapshot': {
         const result = await restoreArticle(id, String(form.get('snapshotId') ?? ''), revision);
-        return Astro.redirect(editPath + '?msg=' + encodeURIComponent(result.staged ? '已还原为独立改稿' : '已还原快照'), 303);
+        return Astro.redirect(edited(result.staged ? '已还原为独立改稿' : '已还原快照'), 303);
       }
       case 'discard':
         await discardWorking(id, revision);
-        return Astro.redirect(editPath + '?msg=' + encodeURIComponent('已撤销改稿，原内容保留在历史版本中'), 303);
+        return Astro.redirect(edited('已撤销改稿，原内容保留在历史版本中'), 303);
       default: {
         values = readPostForm(form);
         conflict ||= revision !== editor.revision;
@@ -63,7 +69,7 @@ if (Astro.request.method === 'POST') {
           if (conflict && form.get('rebase') !== 'yes') throw new RevisionConflict();
           const saved = await commitEdit(id, revision, { data: parsed.data, body: values.body }, form.get('rebase') === 'yes');
           const message = statusLabel(saved.data) + ' · ' + saved.data.title + (saved.staged ? ' · 原版继续可读' : '');
-          return Astro.redirect(afterSave(form, message), 303);
+          return Astro.redirect(afterSave(form, message, catalogParams(query)), 303);
         }
       }
     }
@@ -76,24 +82,23 @@ if (Astro.request.method === 'POST') {
 
 const msg = Astro.url.searchParams.get('msg') ?? '';
 const snapshots = await listSnapshots(id);
-const categories = await writingCategories();
+
 
 ---
 
-<Base title={'编辑：' + post.data.title} noindex>
-  <div class="admin wrap">
-    <AdminNav />
+<Base title={'编辑：' + post.data.title}>
+  <div class="admin wrap write-page">
     <ClearSavedDraft />
     <h1>编辑文章</h1>
     {msg && <p class="admin-msg" role="status">{msg}</p>}
     {(editor.work || conflict) && (
-      <section class:list={['admin-panel', conflict && 'admin-panel--warn']}>
+      <section class:list={['admin-panel', conflict ? 'admin-panel--warn' : 'write-revision']}>
         <h2>{conflict ? '请先核对版本' : '正在编辑独立改稿'}</h2>
         <p class="admin-note">{conflict
           ? '服务器已有其他更改，旧预约有冲突时会暂停。当前输入仍在下方，可先复制或合并需要的段落。'
-          : '在发布或预约生效前，正式版和访问权限保持不变。'}</p>
-        {editor.work && <p><a data-work-compare href={'/admin/compare/?id=' + encodeURIComponent(id) + '&from=live&to=work'} target="_blank" rel="noopener">对比正式文件与已存改稿 ↗</a></p>}
-        <details open={conflict} class="admin-raw"><summary>查看服务器正式文件</summary><pre><code>{editor.text}</code></pre></details>
+          : '发布前，正式版和访问权限保持不变。'}</p>
+        {editor.work && <p><a data-work-compare href={'/admin/compare/?id=' + encodeURIComponent(id) + '&from=live&to=work'} target="_blank" rel="noopener">对比改稿 ↗</a></p>}
+        <details open={conflict} class="admin-raw"><summary>查看正式文件</summary><pre><code>{editor.text}</code></pre></details>
         {conflict && editor.work && <details class="admin-raw"><summary>查看服务器改稿</summary><pre><code>{editor.work.text}</code></pre></details>}
         {editor.work && <form method="post" action={editPath} data-confirm="撤销改稿及其预约？内容会进入历史，正式版不受影响。">
           <input type="hidden" name="revision" value={editor.revision} />
@@ -106,10 +111,10 @@ const categories = await writingCategories();
       state={(editor.work ? '改稿 · ' : '') + statusLabel(source.data)}
       conflict={conflict}
       conflictSource={conflict && Astro.request.method === 'POST' ? toFormValues(source.data, source.body) : undefined}
-      action={'/admin/posts/' + post.id + '/'}
+      action={editPath}
       values={values}
       errors={errors}
-      categories={categories}
+      posts={posts}
       mode="edit"
       postId={post.id}
     />
@@ -118,7 +123,7 @@ const categories = await writingCategories();
       <form
         class="admin-actions"
         method="post"
-        action={'/admin/posts/' + post.id + '/'}
+        action={editPath}
         data-confirm={'确定将「' + post.data.title + '」移入回收站？（可随时在后台恢复）'}
       >
         <input type="hidden" name="revision" value={editor.revision} />
@@ -131,7 +136,7 @@ const categories = await writingCategories();
       <div class="admin-panel__head">
         <h2>历史版本（保留最近 {snapshots.length} / 30 份）</h2>
         <div class="admin-panel__head-actions">
-          <form method="post" action={'/admin/posts/' + post.id + '/'}>
+          <form method="post" action={editPath}>
             <input type="hidden" name="intent" value="snapshot" />
             <button type="submit">创建快照</button>
           </form>
@@ -157,7 +162,7 @@ const categories = await writingCategories();
                   </a>
                   <form
                     method="post"
-                    action={'/admin/posts/' + post.id + '/'}
+                    action={editPath}
                     data-confirm={'确定还原到快照 ' + formatTime(snap.createdAt) + '？（当前内容会先自动备份）'}
                   >
                     <input type="hidden" name="revision" value={editor.revision} />

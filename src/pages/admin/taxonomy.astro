@@ -1,35 +1,35 @@
 ---
-import Base from '../../layouts/Base.astro';
-import AdminNav from '../../components/AdminNav.astro';
+import Base from '../../layouts/Admin.astro';
 import { scanPosts } from '../../lib/content/posts';
 import { workingStates } from '../../lib/content/working';
 import { loadShelfDisplayConfig } from '../../lib/archive-wall/config';
-import '../../styles/admin.css';
 import '../../styles/taxonomy.css';
+import { taxonomyIndex } from '../../lib/admin/taxonomy-index';
 
-const [{ posts, problems }, work, shelf] = await Promise.all([scanPosts(), workingStates(), loadShelfDisplayConfig()]);
+const [{ posts, problems }, shelf] = await Promise.all([scanPosts(), loadShelfDisplayConfig()]);
+// 先让扫描处理到期预约，再统计剩余改稿。
+const work = await workingStates();
 const rows = posts.map(p => ({ id: p.id, title: p.data.title, category: p.data.category, tags: p.data.tags,
   draft: p.data.draft, visibility: p.data.visibility, work: work.get(p.id)?.data, conflict: work.get(p.id)?.conflict }));
-const categories = [...new Set(rows.flatMap(p => [p.category, ...(p.work ? [p.work.category] : [])]))];
-const order = shelf.config.categories ?? [];
-categories.sort((a,b) => (order.includes(a) ? order.indexOf(a) : order.length) - (order.includes(b) ? order.indexOf(b) : order.length) || a.localeCompare(b, 'zh-CN'));
-const tags = [...new Set(rows.flatMap(p => [...p.tags, ...(p.work?.tags ?? [])]))].sort((a,b) => a.localeCompare(b,'zh-CN'));
-const counts = (key: string, type: 'category' | 'tag') => ({
-  live: rows.filter(p => type === 'category' ? p.category === key : p.tags.includes(key)).length,
-  work: rows.filter(p => p.work && (type === 'category' ? p.work.category === key : p.work.tags.includes(key))).length
-});
+const { categories, tags, count } = taxonomyIndex(rows, shelf.config.categories ?? []);
+const choices = rows.map(p => ({ id:p.id, title:p.title,
+  info:[p.category, p.draft && '草稿', p.visibility === 'private' && '私密', p.work && '有改稿'].filter(Boolean).join(' · '),
+  tags:p.tags.join(' '),
+}));
 ---
-<Base title="分类与标签" noindex>
+<Base title="分类与标签">
   <div class="admin wrap taxonomy">
-    <AdminNav />
-    <header><h1>分类与标签</h1><p>管理文章及独立改稿中的分类和标签。草稿、私密文章也计入统计。</p></header>
+    <header class="desk-heading">
+      <div><h1>分类与标签</h1><p>点击名称开始改名或合并。统计包含草稿和私密文章。</p></div>
+      <a href="/admin/data/#edits">撤销批量操作 →</a>
+    </header>
     {(problems.length > 0 || shelf.problem || rows.some(p => p.conflict)) && <p class="tax-warning">有文件异常或改稿冲突，请先检查文章和书架配置。冲突改稿会阻止批量变更。</p>}
     <div class="tax-stats">
       <section class="admin-panel"><h2>分类 · {categories.length}</h2>
-        <ol>{categories.map(c => <li><span>{c}</span><small>正式 {counts(c,'category').live} · 改稿 {counts(c,'category').work}</small></li>)}</ol>
+        <ol>{categories.map(c => <li><button type="button" data-rename="category" data-name={c}>{c}</button><small>文章 {count('category',c).live} · 改稿 {count('category',c).work}</small></li>)}</ol>
       </section>
       <section class="admin-panel"><h2>标签 · {tags.length}</h2>
-        <ul>{tags.map(t => <li><span>{t}</span><small>正式 {counts(t,'tag').live} · 改稿 {counts(t,'tag').work}</small></li>)}</ul>
+        <ul>{tags.map(t => <li><button type="button" data-rename="tag" data-name={t}>{t}</button><small>文章 {count('tag',t).live} · 改稿 {count('tag',t).work}</small></li>)}</ul>
       </section>
     </div>
     <section class="admin-panel">
@@ -55,9 +55,13 @@ const counts = (key: string, type: 'category' | 'tag') => ({
           <ol class="tax-order">{categories.map(c => <li data-category={c}><span>{c}</span><button type="button" data-up aria-label={'上移 ' + c}>↑</button><button type="button" data-down aria-label={'下移 ' + c}>↓</button></li>)}</ol>
         </div>
         <fieldset data-fields="ids" hidden><legend>选择文章</legend>
-          <button type="button" data-all>全选 / 取消全选</button>
-          <div class="tax-posts">{rows.map(p => <label><input type="checkbox" name="ids" value={p.id} />
-            <span>{p.title}<small>{p.category}{p.draft ? ' · 草稿' : ''}{p.visibility === 'private' ? ' · 私密' : ''}{p.work ? ' · 有改稿' : ''}</small></span></label>)}</div>
+          <div class="tax-choose">
+            <input type="search" data-find-post aria-label="筛选文章" placeholder="标题、分类、标签或文件名" />
+            <button type="button" data-all>全选匹配文章</button>
+            <span data-chosen role="status"></span>
+          </div>
+          <div class="tax-posts"></div>
+          <script type="application/json" is:inline data-post-choices set:html={JSON.stringify(choices).replaceAll('<','\\u003c')} />
         </fieldset>
         <button class="admin-primary" type="submit">预览变化</button>
         <output data-status role="status" aria-live="polite"></output>
@@ -81,11 +85,60 @@ const counts = (key: string, type: 'category' | 'tag') => ({
   let preview: Preview | undefined;
   let input: unknown;
   function reset() { preview = undefined; review.hidden = true; confirm.checked = false; apply.disabled = true; status.textContent = ''; }
+  const find = form.querySelector<HTMLInputElement>('[data-find-post]')!;
+  const posts = form.querySelector<HTMLElement>('.tax-posts')!;
+  const chosen = form.querySelector<HTMLElement>('[data-chosen]')!;
+  const selectAll = form.querySelector<HTMLButtonElement>('[data-all]')!;
+  const choices = form.querySelector('[data-post-choices]')!;
+  let prepared = false;
+  function report() {
+    const shown = posts.querySelectorAll('label:not([hidden]) input').length;
+    const checked = posts.querySelectorAll('input:checked').length;
+    chosen.textContent = '已选 ' + checked + ' / ' + shown + ' 篇';
+    selectAll.textContent = shown && checked === shown ? '取消全选' : '全选匹配文章';
+  }
+  function prepare() {
+    if (prepared) return;
+    const data: {id:string;title:string;info:string;tags:string}[] = JSON.parse(choices.textContent!);
+    const frag = document.createDocumentFragment();
+    for (const {id,title,info,tags} of data) {
+      const label = document.createElement('label'), box = document.createElement('input');
+      const span = document.createElement('span'), small = document.createElement('small');
+      box.type = 'checkbox'; box.name = 'ids'; box.value = id;
+      label.dataset.terms = [id,title,info,tags].join(' ').toLowerCase();
+      small.textContent = info; span.append(title,small); label.append(box,span); frag.append(label);
+    }
+    posts.replaceChildren(frag);
+    prepared = true;
+    report();
+  }
+  find.oninput = () => {
+    const q = find.value.toLowerCase().trim();
+    for (const label of posts.querySelectorAll('label')) {
+      label.hidden = !label.dataset.terms!.includes(q);
+      if (label.hidden) label.querySelector('input')!.checked = false;
+    }
+    report();
+  };
+  posts.onchange = report;
+  for (const rename of document.querySelectorAll<HTMLButtonElement>('[data-rename]')) {
+    rename.onclick = () => {
+      if (busy) return;
+      kind.value = rename.dataset.rename + '-rename';
+      reset(); fields();
+      (form.elements.namedItem('from') as HTMLInputElement).value = rename.dataset.name!;
+      const target = form.elements.namedItem('to') as HTMLInputElement;
+      target.value = '';
+      form.scrollIntoView({block:'start'});
+      target.focus({preventScroll:true});
+    };
+  }
   function fields() {
     const k = kind.value;
     const visible = k.endsWith('rename') || k.endsWith('merge') ? ['rename'] :
       k === 'category-order' ? ['order'] : k === 'category-move' ? ['move','ids'] :
       k === 'tag-add' || k === 'tag-remove' ? ['tags','ids'] : [];
+    if (visible.includes('ids')) prepare();
     form.querySelectorAll<HTMLElement>('[data-fields]').forEach(el => el.hidden = !visible.includes(el.dataset.fields!));
   }
   function readInput() {
@@ -116,8 +169,8 @@ const counts = (key: string, type: 'category' | 'tag') => ({
     const button = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!button) return;
     if (button.hasAttribute('data-all')) {
-      const items = [...form.querySelectorAll<HTMLInputElement>('[name=ids]')];
-      const checked = !items.every(i=>i.checked); items.forEach(i=>i.checked=checked); reset();
+      const items = [...posts.querySelectorAll<HTMLInputElement>('label:not([hidden]) input')];
+      const checked = !items.every(i=>i.checked); items.forEach(i=>i.checked=checked); reset(); report();
     }
     const li = button.closest('li');
     if (li && button.hasAttribute('data-up') && li.previousElementSibling) { li.parentElement!.insertBefore(li,li.previousElementSibling); reset(); }
@@ -152,6 +205,6 @@ const counts = (key: string, type: 'category' | 'tag') => ({
   try {
     const count = Number(sessionStorage.getItem('rainy:taxonomy'));
     sessionStorage.removeItem('rainy:taxonomy');
-    if (count > 0) status.textContent = '已变更 ' + count + ' 个文件。可在数据管理中撤销本次变更。';
+    if (count > 0) status.textContent = '已变更 ' + count + ' 个文件。可在「备份与恢复」中撤销。';
   } catch {}
 </script>

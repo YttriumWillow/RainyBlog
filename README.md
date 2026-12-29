@@ -2,6 +2,8 @@
 
 一个以书架为首页的个人博客。每篇文章都是一本书，按分类自动摆放。使用 Astro 服务端渲染、Three.js 和 Markdown。支持数学公式、代码折叠、提示块、图片画廊与独立写作后台。
 
+**v0.4.1** 调整后台导航和站点设置，加入文章筛选与分页、按需加载的装帧样张、图片缩略图和画廊筛选。升级沿用现有内容目录，无需迁移文章。
+
 **v0.4.0** 加入本机阅读书签、书墙总览、系列目录与连续书脊、双向引用、后台链接检查和相关文章。
 
 **v0.3.0** 加入分栏写作、装帧样张、分类规则、媒体库、批量分类与标签管理、站点设置和自定义页面。
@@ -26,6 +28,20 @@ npm run dev
 写作前在 `.env` 设置 `ADMIN_USER`、`ADMIN_PASSWORD_HASH` 和随机的 `SESSION_SECRET`（至少 32 个字符）。用 `node scripts/hash-password.mjs "<密码>"` 生成密码哈希，注意避免在共享终端历史中留下密码。可用 `node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"` 生成会话密钥。打开 [写作后台](http://localhost:4321/admin/) 新建文章。
 
 生产环境构建前设置正式 `SITE_URL`，运行时向服务进程传入同一站点地址、`CONTENT_DIR`、登录配置和 `COOKIE_SECURE=1`。运行 `npm run build` 和 `npm run start`，通过反向代理将 HTTPS 请求交给 Node。只读站点可以设置 `ADMIN_ENABLED=0`。服务进程需要对内容目录有读写权限。不要把内容目录、备份目录或 `.env` 映射为静态资源。
+
+## 后台操作
+
+| 想做什么 | 从哪里开始 |
+| --- | --- |
+| 写文章、处理改稿 | 点击「写文章」或文章标题。正文旁边的「发布选项」管理分类、标签、日期和可见范围。窄屏点底部「文章选项」跳到这里 |
+| 查找旧文、恢复版本 | 「文章管理」可组合状态、分类和关键词。点击行末「•••」查看历史或调整书架。已删除文章在「文章回收站」里 |
+| 批量整理分类和标签 | 在「分类与标签」点名称，或选择批量操作并筛选要修改的文章。先预览再确认，之后可在「备份与恢复」撤销 |
+| 上传、换图、清理空间 | 「媒体库」按页展示缩略图，选择后出现可用操作。切换页面会清空选择。点图片看原图，展开「引用」查看使用位置 |
+| 在前台展出图片 | 在「精选画廊」选择已上传作品，按分类和精选状态筛选。重置筛选后可调整全局顺序，保存后公开勾选的图片 |
+| 改站名、导航、页面或装帧 | 「站点设置」的各分区共用一次保存。带圆点的分区有改动，保存按钮或 Ctrl / Cmd + S 会一起提交。右上角「设置历史」可恢复之前的配置 |
+| 备份或迁移 | 「备份与恢复」默认打开下载页，另有「撤销批量操作」和「恢复与迁移」。恢复前会列出受影响的文件，确认后才写入 |
+
+筛选可用空格组合标题、系列、标签、分类和文件名。每页最多 24 篇，文章少时在当前页面直接筛选。已公开的文章若有未发布的改稿，可同时出现在「已公开」和「改稿」中。
 
 ## 写作与发布
 
@@ -80,7 +96,7 @@ cover: /images/book.jpg
 
 支持任务列表和脚注。在围栏语言后写 `{1,3-5}` 高亮指定行。使用 `diff` 代码块，或在行末写 `// [!code ++]` 和 `// [!code --]` 标注增删。在相邻代码块的语言后分别加 `group=demo title="JS"` 和 `group=demo title="TS"` 可切换标签页。使用 `mermaid` 围栏绘制流程图，图形渲染按需加载，失败时保留源码。点击未带链接的正文图片可放大。
 
-文章开头的「分享」优先使用系统面板，浏览器不支持时复制链接。登录后会显示「编辑」。标题和书脊使用思源宋体，正文使用思源黑体，代码依次尝试 Cascadia、Fira Code 和 JetBrains Mono。字体来自 [Adobe 思源宋体](https://github.com/adobe-fonts/source-han-serif)、[Adobe 思源黑体](https://github.com/adobe-fonts/source-han-sans) 和 [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono)。许可证位于 `public/fonts/`。如需重新分包，安装 `fonttools[woff]`，将 `SourceHanSerifCN-VF.ttf` 和 `SourceHanSansCN-VF.ttf` 放到同一目录，运行 `python scripts/subset-fonts.py <字体目录>`。
+文章开头的「分享」优先使用系统面板，浏览器不支持时复制链接。登录后会显示「编辑」。标题和书脊使用思源宋体，正文使用思源黑体，代码依次尝试 Cascadia、Fira Code 和 JetBrains Mono。字体来自 [Adobe 思源宋体](https://github.com/adobe-fonts/source-han-serif)、[Adobe 思源黑体](https://github.com/adobe-fonts/source-han-sans) 和 [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono)。许可证位于 `public/fonts/`。如需重新分包，安装 `fonttools[woff]`，将 `SourceHanSerifCN-VF.ttf` 和 `SourceHanSansCN-VF.ttf` 放到同一目录，运行 `python scripts/subset-fonts.py <字体目录>`。只更新界面新增用字时，可追加 `--extend-ui`，保留原有字体文件。
 
 ## 使用书架
 
@@ -108,7 +124,7 @@ cover: /images/book.jpg
 
 ### 管理陈列
 
-1. 登录 `/shelf-admin/`，也可以从文章列表点「调书架」直接选中一本书。
+1. 登录 `/shelf-admin/`，也可以在文章列表点「•••」里的「调整书架」直接选中一本书。
 2. 用分类旁的箭头调整分类顺序。每个分类可选最新在前、按标题、长文在前，之后新文自动按规则插入。拖动目录或书脊会改为手动排序，新文章接在已有顺序后面。手机可用前移和后移。
 3. 选择书脊调整摆放、尺寸和纸色。每格可自动布置、指定摆件和左右位置，或明确留空。点「立体预览」可在保存前检查效果。
 4. 用撤销、重做或恢复默认调整预览，点「保存陈列」或按 Ctrl / Cmd + S 后首页下一次请求生效。调整陈列不会重写 Markdown。

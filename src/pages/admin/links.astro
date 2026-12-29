@@ -1,8 +1,6 @@
 ---
-import AdminNav from '../../components/AdminNav.astro';
-import Base from '../../layouts/Base.astro';
+import Base from '../../layouts/Admin.astro';
 import { loadLinkReport } from '../../lib/content/relations';
-import '../../styles/admin.css';
 import '../../styles/links.css';
 
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -43,9 +41,8 @@ const outVisible = outgoing.slice((outPage - 1) * sideSize, outPage * sideSize);
 const rows = Math.max(inVisible.length, outVisible.length, 1);
 const y = (index: number, count: number) => (index + (rows - count) / 2 + .5) / rows * 100;
 ---
-<Base title="站内链接" noindex>
+<Base title="站内链接">
   <div class="admin wrap links-page">
-    <AdminNav />
     <h1>站内链接</h1>
     <p class="admin-note">查看文章之间的引用关系，定位需要修复的链接。</p>
     {(editCount > 0 || edits) && <nav class="links-edition" aria-label="检查版本">

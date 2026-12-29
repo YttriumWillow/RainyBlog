@@ -1,16 +1,9 @@
 ---
-import type { Post } from '../lib/posts';
-import { isListed } from '../lib/content/publication';
-import { loadLibrary } from '../lib/archive-wall/source';
 import '../styles/binding-proof.css';
-interface Props { postId?: string; posts: Post[] }
-const { postId, posts } = Astro.props;
-const now = Date.now();
-const { source, config } = await loadLibrary(posts.filter(post => isListed(post.data, now)));
-const featured = posts.find(post => post.id === postId)?.extraFrontmatter?.featured === true;
-const data = JSON.stringify({ postId, source, config, featured }).replaceAll('<', String.fromCharCode(92) + 'u003c');
+interface Props { postId?: string; featured: boolean }
+const { postId, featured } = Astro.props;
 ---
-<details class="binding-proof" data-binding-proof>
+<details class="binding-proof" data-binding-proof data-post={postId} data-featured={featured || undefined}>
   <summary>书封与书脊样张</summary>
   <p>随标题、分类、系列、头图和正文长度更新。手动装帧可在书架管理中调整。</p>
   <div class="binding-proof-samples" data-binding-samples>
@@ -19,8 +12,28 @@ const data = JSON.stringify({ postId, source, config, featured }).replaceAll('<'
   </div>
   <p data-binding-status role="status" aria-live="polite"></p>
   <a href="/shelf-admin/">打开书架管理</a>
-  <script type="application/json" data-binding-data set:html={data}></script>
 </details>
 <script>
-  import '../lib/admin/binding-proof';
+  const root = document.querySelector<HTMLDetailsElement>('[data-binding-proof]')!;
+  const status = root.querySelector<HTMLElement>('[data-binding-status]')!;
+  let loading = false;
+  async function openProof() {
+    if (!root.open || loading || root.dataset.mounted) return;
+    loading = true;
+    status.textContent = '正在准备样张…';
+    try {
+      const [lib, response] = await Promise.all([
+        import('../lib/admin/binding-proof'),
+        fetch('/api/admin/binding-proof/', { cache: 'no-store' }),
+      ]);
+      if (!response.ok) throw new Error();
+      lib.mountProof(root, {
+        ...await response.json(), postId: root.dataset.post, featured: root.hasAttribute('data-featured'),
+      });
+    } catch {
+      status.textContent = '样张暂时无法加载，收起再展开即可重试。';
+    } finally { loading = false; }
+  }
+  root.addEventListener('toggle', openProof);
+  void openProof();
 </script>

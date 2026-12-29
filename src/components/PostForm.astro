@@ -1,5 +1,6 @@
 ---
-import 'katex/dist/katex.min.css';
+import { catalogQuery, catalogUrl } from '../lib/admin/catalog';
+import '../styles/writing.css';
 import '../styles/markdown.css';
 import BindingProof from './BindingProof.astro';
 import HeroPicker from './HeroPicker.astro';
@@ -7,14 +8,14 @@ import MarkdownStudio from './MarkdownStudio.astro';
 import PhotoBrowser from './PhotoBrowser.astro';
 import { readSession } from '../lib/auth/guard';
 import { digest } from '../lib/content/working';
-import { scanPosts } from '../lib/content/posts';
+import type { Post } from '../lib/content/posts';
 import type { PostFormValues } from '../lib/admin/form';
 
 interface Props {
   action: string;
   values: PostFormValues;
   errors: string[];
-  categories: string[];
+  posts: Post[];
   mode: 'new' | 'edit';
   postId?: string;
   revision?: string;
@@ -23,10 +24,10 @@ interface Props {
   conflictSource?: PostFormValues;
 }
 
-const { action, values, errors, categories, mode, postId, revision = '', state, conflict } = Astro.props;
+const { action, values, errors, posts, mode, postId, revision = '', state, conflict } = Astro.props;
 const account = readSession(Astro.request)?.sub ?? '';
 const recoveryKey = digest(JSON.stringify([Astro.url.host, account, postId ?? null]));
-const { posts } = await scanPosts();
+const categories = [...new Set(posts.map(p => p.data.category).filter(Boolean))].sort((a,b) => a.localeCompare(b,'zh-CN'));
 const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is string => Boolean(s)))].sort((a,b) => a.localeCompare(b,'zh-CN'));
 ---
 
@@ -54,92 +55,98 @@ const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is s
     <span class="admin-badge admin-badge--dirty" data-dirty-badge hidden>有未保存改动</span>
   </div>
 
-  <label class="admin-field">
-    <span>标题</span>
-    <input type="text" name="title" value={values.title} required />
-  </label>
-
-  <div class="admin-row">
-    <label class="admin-field">
-      <span>日期</span>
-      <input type="date" name="date" value={values.date} required />
-    </label>
-
-    <label class="admin-field">
-      <span>分类</span>
-      {/* datalist：输入框下面给出已有分类的提示，但仍然可以随便写 */}
-      <input type="text" name="category" list="admin-categories" value={values.category} required />
-      <datalist id="admin-categories">
-        {categories.map((name) => <option value={name} />)}
-      </datalist>
-        <small>输入新分类名，发布后书架会自动为它分格。</small>
-    </label>
-  </div>
-
-  <label class="admin-field">
-    <span>标签</span>
-    <input type="text" name="tags" value={values.tags} placeholder="用逗号分隔" />
-  </label>
-
-  <div class="admin-row">
-    <label class="admin-field">
-      <span>系列 <small>可选</small></span>
-      <input type="text" name="series" list="admin-series" value={values.series ?? ''} maxlength="80" />
-      <datalist id="admin-series">
-        {seriesNames.map(name => <option value={name} />)}
-      </datalist>
-    </label>
-    <label class="admin-field">
-      <span>卷号 <small>可选</small></span>
-      <input type="number" name="volume" value={values.volume ?? ''} min="1" max="9999" step="1" />
-      <small>填写系列后，卷号可留空，系统按日期补齐。重复卷号会按日期补入可用位置。</small>
-    </label>
-  </div>
-
-  <label class="admin-field">
-    <span>摘要</span>
-    <textarea name="description" rows="2">{values.description}</textarea>
-  </label>
-
-  <HeroPicker hero={values.hero} focus={values.heroFocus} />
-
-  {
-    mode === 'new' ? (
-      <label class="admin-field">
-        <span>文件名</span>
-        <input type="text" name="fileName" value={values.fileName} pattern="[a-z0-9][a-z0-9_\-]*" />
-        <small>文章地址是 /posts/文件名/。留空就按「日期-标题」自动生成。</small>
+  <div class="write-layout">
+    <div class="write-main">
+      <label class="admin-field write-title">
+        <span class="desk-sr">标题</span>
+        <input type="text" name="title" value={values.title} required placeholder="文章标题" />
       </label>
-    ) : (
-      <p class="admin-note">文件名：{postId}（保存时自动保留自定义 frontmatter 并在覆盖前生成快照）</p>
-    )
-  }
-
-  <div class="admin-row">
-    <label class="admin-field">
-      <span>发布后可见范围</span>
-      <select name="visibility">
-        <option value="public" selected={values.visibility === 'public'}>公开</option>
-        <option value="unlisted" selected={values.visibility === 'unlisted'}>仅凭链接访问</option>
-        <option value="private" selected={values.visibility === 'private'}>私密 · 仅后台</option>
-      </select>
-    </label>
-    <label class="admin-field">
-      <span>定时发布或更新（北京时间）</span>
-      <input type="datetime-local" name="publishAt" value={values.publishAt} />
-    </label>
+      <MarkdownStudio body={values.body} />
+    </div>
+    <aside class="write-meta" id="write-options" aria-label="文章选项">
+      <details class="write-section" open data-publishing>
+        <summary>发布选项</summary>
+        <div class="write-fields">
+          <label class="admin-field">
+            <span>分类</span>
+            <input type="text" name="category" list="admin-categories" value={values.category} required />
+            <datalist id="admin-categories">
+              {categories.map((name) => <option value={name} />)}
+            </datalist>
+            <small>可新建分类，发布后自动分格。</small>
+          </label>
+          <label class="admin-field">
+            <span>标签</span>
+            <input type="text" name="tags" value={values.tags} placeholder="用逗号分隔" />
+          </label>
+          <label class="admin-field">
+            <span>日期</span>
+            <input type="date" name="date" value={values.date} required />
+          </label>
+          <label class="admin-field">
+            <span>可见范围</span>
+            <select name="visibility">
+              <option value="public" selected={values.visibility === 'public'}>公开</option>
+              <option value="unlisted" selected={values.visibility === 'unlisted'}>仅凭链接访问</option>
+              <option value="private" selected={values.visibility === 'private'}>私密 · 仅后台</option>
+            </select>
+          </label>
+          <label class="admin-field">
+            <span>定时发布 · 北京时间</span>
+            <input type="datetime-local" name="publishAt" value={values.publishAt} />
+          </label>
+          <small class="admin-note">留空即发布，未来日期按当天零点发布。存草稿会取消预约，保留现有公开版本。</small>
+        </div>
+      </details>
+      <details class="write-section" data-summary>
+        <summary>摘要与头图</summary>
+        <div class="write-fields">
+          <label class="admin-field">
+            <span>摘要</span>
+            <textarea name="description" rows="4">{values.description}</textarea>
+          </label>
+          <HeroPicker hero={values.hero} focus={values.heroFocus} />
+          <small class="admin-note">上传的图片可通过原始链接访问。</small>
+        </div>
+      </details>
+      <details class="write-section" data-series>
+        <summary>系列与文章地址</summary>
+        <div class="write-fields">
+          <label class="admin-field">
+            <span>系列</span>
+            <input type="text" name="series" list="admin-series" value={values.series ?? ''} maxlength="80" />
+            <datalist id="admin-series">
+              {seriesNames.map(name => <option value={name} />)}
+            </datalist>
+          </label>
+          <label class="admin-field">
+            <span>卷号</span>
+            <input type="number" name="volume" value={values.volume ?? ''} min="1" max="9999" step="1" />
+            <small>留空或重复时，按文章日期自动编号。</small>
+          </label>
+          {mode === 'new' ? (
+            <label class="admin-field">
+              <span>文件名</span>
+              <input type="text" name="fileName" value={values.fileName} pattern="[a-z0-9][a-z0-9_\-]*" />
+              <small>文章地址为 /posts/文件名/，留空按日期和标题生成。</small>
+            </label>
+          ) : (
+            <p class="admin-note">文章地址<br /><code>/posts/{postId}/</code></p>
+          )}
+        </div>
+      </details>
+      <BindingProof postId={postId} featured={posts.find(post => post.id === postId)?.extraFrontmatter?.featured === true} />
+    </aside>
   </div>
-  <small class="admin-note">定时留空时立即发布。若文章日期在未来，则当天零点发布。存为草稿会取消预约并保留已有公开版本。上传的图片仍可通过原始链接访问。</small>
-
-  <BindingProof postId={postId} posts={posts} />
-  <MarkdownStudio body={values.body} />
   <dialog class="media-dialog studio-library" data-studio-library aria-label="从媒体库插入图片">
     <header><h2>插入图片</h2><button type="button" aria-label="关闭" data-library-close>×</button></header>
     <PhotoBrowser />
     <footer><span>选中图片即可插入光标处。</span><a href="/admin/media/" target="_blank" rel="noopener">管理媒体库 ↗</a></footer>
   </dialog>
 
-  <div class="admin-actions">
+  <div class="admin-actions write-actions">
+    <a href="#write-options" class="write-options-link">文章选项</a>
+    <a href={catalogUrl(catalogQuery(Astro.url.searchParams))} class="write-cancel">取消</a>
     <button type="submit" name="publishMode" value="draft" class="admin-secondary" data-save-draft>
       存为草稿
     </button>
@@ -152,7 +159,6 @@ const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is s
     >
       {values.publishAt ? '预约发布' : mode === 'new' ? '发布文章' : '保存并发布'}
     </button>
-    <a href="/admin/">取消</a>
   </div>
 </form>
 
@@ -171,6 +177,15 @@ const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is s
     void browser.show('uploads');
   });
   library.querySelector('[data-library-close]')?.addEventListener('click', () => library.close());
+  editor.querySelector('.write-options-link')?.addEventListener('click', () => {
+    editor.querySelector<HTMLDetailsElement>('[data-publishing]')!.open = true;
+  });
+  editor.addEventListener('invalid', e => {
+    if (e.target instanceof HTMLElement) {
+      const section = e.target.closest('details');
+      if (section) section.open = true;
+    }
+  }, true);
   const publish = editor.querySelector<HTMLButtonElement>('[data-save-publish]')!;
   const updateLabel = () => {
     const when = editor.querySelector<HTMLInputElement>('[name="publishAt"]')!.value;
@@ -179,8 +194,10 @@ const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is s
     publish.textContent = when || date > chinaToday() ? '预约发布' : visibility === 'private'
       ? '保存为私密' : visibility === 'unlisted' ? '发布为仅链接可见' : editor.dataset.revision ? '保存并发布' : '发布文章';
   };
-  editor.addEventListener('change', updateLabel);
-  editor.addEventListener('input', updateLabel);
+  for (const control of editor.querySelectorAll('[name=publishAt],[name=date],[name=visibility]')) {
+    control.addEventListener('change', updateLabel);
+    control.addEventListener('input', updateLabel);
+  }
   updateLabel();
 </script>
 

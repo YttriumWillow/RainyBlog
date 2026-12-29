@@ -137,8 +137,9 @@ export function toFormValues(data: PostData, body: string): PostFormValues {
   };
 }
 
-export function afterSave(form: FormData, message: string) {
-  const params = new URLSearchParams({ msg: message });
+export function afterSave(form: FormData, message: string, filters?: URLSearchParams) {
+  const params = new URLSearchParams(filters);
+  params.set('msg', message);
   const token = String(form.get('recoveryToken') ?? '');
   if (/^[a-f0-9-]{24,80}$/i.test(token)) params.set('saved', token);
   return '/admin/?' + params;

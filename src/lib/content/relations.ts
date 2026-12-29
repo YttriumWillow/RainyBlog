@@ -13,7 +13,7 @@ import { linkCatalog, visitWiki } from './wiki';
 
 type Reference = { target:string; line:number; kind:'wiki'|'link' };
 type Issue = { id:string; title:string; target:string; line:number; reason:string };
-const cache = new WeakMap<Post,Reference[]>();
+const cache = new WeakMap<Post,{body:string; refs:Reference[]}>();
 
 export function extractLinks(body:string) {
   const refs: Reference[] = [];
@@ -44,9 +44,9 @@ export function extractLinks(body:string) {
 
 function references(post:Post) {
   const hit=cache.get(post);
-  if (hit) return hit;
+  if (hit?.body === post.body) return hit.refs;
   const list=extractLinks(post.body);
-  cache.set(post,list);
+  cache.set(post,{body:post.body,refs:list});
   return list;
 }
 
@@ -60,7 +60,9 @@ function internal(target:string, current:string, origin:string) {
   } catch { return target.startsWith('/posts/') ? target : undefined; }
 }
 
-export function graphOf(posts:Post[], origin=process.env.SITE_URL?.split(',')[0]?.trim() || 'https://blog.example.com') {
+const siteOrigin = () => process.env.SITE_URL?.split(',')[0]?.trim() || 'https://blog.example.com';
+
+export function graphOf(posts:Post[], origin=siteOrigin()) {
   const catalog=linkCatalog(posts.map(p=>({id:p.id,title:p.data.title})));
   const outgoing=new Map<string,Set<string>>(), incoming=new Map<string,Set<string>>();
   const issues: Issue[]=[];
@@ -85,12 +87,35 @@ export function graphOf(posts:Post[], origin=process.env.SITE_URL?.split(',')[0]
   return {outgoing,incoming,issues,catalog};
 }
 
+// Only the reader uses this private graph. Check the complete, currently
+// listed collection on every call, including mutable title/body values.
+// Reports and callers of graphOf always receive independent graphs.
+let readerGraph: {
+  origin: string;
+  members: Array<{ post: Post; id: string; title: string; body: string }>;
+  graph: ReturnType<typeof graphOf>;
+} | undefined;
+
+function listedGraph(posts: Post[]) {
+  const origin = siteOrigin();
+  if (readerGraph?.origin === origin && readerGraph.members.length === posts.length &&
+    readerGraph.members.every((member, i) => member.post === posts[i] &&
+      member.id === posts[i].id && member.title === posts[i].data.title && member.body === posts[i].body)) {
+    return readerGraph.graph;
+  }
+  const graph = graphOf(posts, origin);
+  readerGraph = { origin, members: posts.map(post => ({
+    post, id: post.id, title: post.data.title, body: post.body,
+  })), graph };
+  return graph;
+}
+
 export function connections(post:Post, collection:Post[]) {
   const none = {series:[] as {post:Post;number:number}[], backlinks:[] as Post[], related:[] as Post[]};
   if (!isListed(post.data)) return none;
   const visible=collection.filter(p=>isListed(p.data));
   if (!visible.some(p=>p.id===post.id)) return none;
-  const {incoming,outgoing}=graphOf(visible);
+  const {incoming,outgoing}=listedGraph(visible);
   const citations=incoming.get(post.id)!;
   const links=outgoing.get(post.id)!;
   const backlinks=visible.filter(p=>citations.has(p.id));

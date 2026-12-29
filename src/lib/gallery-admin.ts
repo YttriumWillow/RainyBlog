@@ -1,6 +1,6 @@
 import type { GalleryItem } from './gallery';
-import { previewSrc } from './images';
-import { allUploads, photoTile, updateGallery, uploadPhoto, type GallerySnapshot } from './image-client';
+import { allUploads, updateGallery, uploadPhoto, type GallerySnapshot } from './image-client';
+import { adminThumbnail, thumbnailTile } from './photo-browser';
 
 const payload = document.querySelector('[data-gallery]');
 if (payload) manage(JSON.parse(payload.textContent!));
@@ -16,6 +16,10 @@ function manage(initial: GallerySnapshot) {
   const row = get<HTMLTemplateElement>('[data-row]');
   const dialog = get<HTMLDialogElement>('[data-library]');
   const tiles = get('[data-tiles]'), confirm = button('confirm');
+  const query = get<HTMLInputElement>('[data-ga-query]');
+  const category = get<HTMLSelectElement>('[data-ga-category]');
+  const state = get<HTMLSelectElement>('[data-ga-state]');
+  const result = get('[data-ga-result]');
   const history: string[] = [];
   let { items, revision } = initial;
   let saved = JSON.stringify(items);
@@ -65,7 +69,9 @@ function manage(initial: GallerySnapshot) {
     const link = block.querySelector('a')!, image = block.querySelector('img')!;
     const control = (name: string) => block.querySelector<HTMLButtonElement>(`[data-${name}]`)!;
     link.href = item.src;
-    image.src = previewSrc(item.src);
+    image.src = adminThumbnail(item.src);
+    image.loading = 'lazy';
+    image.decoding = 'async';
     image.alt = item.title || '作品 ' + (index + 1);
     for (const field of ['title', 'category', 'caption'] as const) {
       const input = block.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-${field}]`)!;
@@ -88,6 +94,7 @@ function manage(initial: GallerySnapshot) {
       remember();
       item.featured = toggle.checked;
       refresh();
+      if (state.value) filterRows();
     };
     function move(to: number) {
       change(() => { items.splice(index, 1); items.splice(to, 0, item); });
@@ -107,13 +114,40 @@ function manage(initial: GallerySnapshot) {
     };
     return block;
   }
+  function filterRows() {
+    const q = query.value.trim().toLowerCase();
+    const filtering = Boolean(q || category.value || state.value);
+    let shown = 0;
+    const rows = list.children;
+    items.forEach((item,index) => {
+      const block = rows[index] as HTMLElement;
+      const group = item.category?.trim() || '';
+      block.hidden = !!((category.value && category.value !== 'c:' + group) ||
+        (state.value && item.featured !== (state.value === 'yes')) ||
+        (q && ![item.title, item.caption, item.src].some(v=>v?.toLowerCase().includes(q))));
+      if (!block.hidden) shown++;
+    });
+    list.classList.toggle('is-filtered', filtering);
+    result.hidden = !filtering && !!shown;
+    result.textContent = filtering ? '找到 ' + shown + ' 张，重置筛选后可调整全局顺序。' : '还没有作品。上传图片或从媒体库选择即可加入画廊。';
+  }
+  function clearFilters() {
+    query.value = state.value = category.value = '';
+  }
+  query.oninput = category.onchange = state.onchange = filterRows;
+  button('ga-reset').onclick = () => { clearFilters(); filterRows(); };
   function refreshOptions() {
     const values = new Set(items.map(i => i.category?.trim() || '').filter(Boolean));
     options.replaceChildren(...[...values].map(value => new Option(value, value)));
+    const previous = category.value;
+    category.replaceChildren(new Option('全部分类',''),new Option('未分类','c:'),
+      ...[...values].map(value => new Option(value,'c:' + value)));
+    if (previous && [...category.options].some(o=>o.value===previous)) category.value = previous;
   }
   function render() {
     refreshOptions();
     list.replaceChildren(...items.map(entry));
+    filterRows();
     refresh();
   }
   revert.onclick = () => {
@@ -141,7 +175,7 @@ function manage(initial: GallerySnapshot) {
       }
     }
     busy = false;
-    if (added.length) change(() => items.unshift(...added));
+    if (added.length) { clearFilters(); change(() => items.unshift(...added)); }
     else refresh();
     const success = added.length ? `已上传 ${added.length} 张。保存画廊后公开所选作品。` : '';
     say([success, ...errors].filter(Boolean).join('\n'), errors.length > 0);
@@ -169,7 +203,7 @@ function manage(initial: GallerySnapshot) {
     try {
       const uploads = (await allUploads()).filter(src => !existing.has(src));
       count.textContent = uploads.length ? '可多选' : '没有可添加的图片。';
-      tiles.replaceChildren(...uploads.map((src, i) => photoTile(src, `图片 ${i+1}`, tile => {
+      tiles.replaceChildren(...uploads.map((src, i) => thumbnailTile(src, `图片 ${i+1}`, tile => {
         if (selected.has(src)) selected.delete(src);
         else {
           const img = tile.querySelector('img')!;
@@ -180,6 +214,7 @@ function manage(initial: GallerySnapshot) {
         confirm.disabled = !selected.size;
       })));
       confirm.onclick = () => {
+        clearFilters();
         change(() => items.unshift(...[...selected].map(([src, ratio]) => ({
           src, ratio, title: '', category: batchCategory.value.trim(), caption: '', featured: true,
         }))));

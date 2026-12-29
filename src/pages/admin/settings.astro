@@ -1,27 +1,30 @@
 ---
 import { statfs } from 'node:fs/promises';
 import { version } from '../../../package.json';
-import AdminNav from '../../components/AdminNav.astro';
 import SiteFields from '../../components/SiteFields.astro';
 import ConfigHistory from '../../components/ConfigHistory.astro';
-import Base from '../../layouts/Base.astro';
+import Base from '../../layouts/Admin.astro';
+import { standardReading } from '../../lib/site-schema';
 import { readSettings } from '../../lib/admin/settings';
 import { recentFailures } from '../../lib/admin/runtime';
-import { contentRoot, resolveContentDir } from '../../lib/content/paths';
+import { contentRoot, resolveContentDir, postsDir } from '../../lib/content/paths';
 import { scanPosts } from '../../lib/content/posts';
 import { readGallery } from '../../lib/gallery';
 import { loadShelfDisplayConfig } from '../../lib/archive-wall/config';
 import { DECOR_KINDS, DECOR_META, BOOK_TONES, TONE_LABELS } from '../../lib/archive-wall/display';
 import { ruleSamples, type PaperRule } from '../../lib/archive-wall/binding';
-import '../../styles/admin.css';
 import '../../styles/settings.css';
 
 const [{config,revision,problem}, {posts,problems}, shelf, gallery, disk] = await Promise.all([
   readSettings(), scanPosts(), loadShelfDisplayConfig(), readGallery(), statfs(contentRoot()).catch(()=>null),
 ]);
 const { binding, reading } = config;
+const sections = [
+  ['identity','基本信息'], ['navigation','导航菜单'], ['pages','自定义页面'],
+  ['binding','书架装帧'], ['reading','阅读排版'], ['health','系统状态'],
+];
 const categories = [...new Set([...posts.map(post => post.data.category), ...Object.keys(binding.categories)])].sort((a,b)=>a.localeCompare(b,'zh-CN'));
-const rules = ['', ...categories];
+
 const locked = Object.values(shelf.config.books).filter(book => book.locked).length;
 const issues = [problem,shelf.problem,gallery.problem,...problems.map(p => p.file+' · '+p.message)].filter(Boolean);
 const diagnostics = recentFailures();
@@ -31,33 +34,43 @@ const fields: Array<{key:keyof PaperRule;label:string;options:string[][]}> = [
   { key:'width', label:'厚度', options:[['slim','薄'],['normal','中'],['thick','厚']] },
   { key:'hero', label:'头图作封面', options:[['off','不用'],['original','原图'],['wash','淡彩'],['ink','墨印']] },
 ];
-const initial = JSON.stringify({config,revision}).replace(/</g,'\\u003c');
+const initial = JSON.stringify({config,revision,standardReading}).replace(/</g,'\\u003c');
 ---
-<Base title="设置中心" noindex>
+<Base title="站点设置">
   <div class="admin wrap settings" data-settings>
-    <AdminNav />
-    <div class="settings-title">
-      <h1>设置中心</h1>
-      <a href="#health">运行状态 · v{version}</a>
-    </div>
+    <header class="desk-heading settings-heading">
+      <h1>站点设置</h1>
+      <a href="#history" data-section-link>设置历史</a>
+    </header>
     {problem && <p class="admin-error" role="alert">{problem}</p>}
-    <div class="settings-layout">
-      <nav class="settings-index" aria-label="设置分区">
-        <a href="#identity">站点与导航</a><a href="#binding">自动装帧</a><a href="#reading">阅读排版</a>
-        <a href="#health">系统状态</a><a href="/admin/taxonomy/">分类与标签 ↗</a><a href="/admin/data/">备份与恢复 ↗</a>
-      </nav>
-      <div class="settings-body">
+    <noscript>编辑与保存站点设置需要启用 JavaScript。<a href="/admin/data/">打开备份与恢复</a></noscript>
+    <nav class="desk-tabs settings-index" aria-label="设置分区">
+      {sections.map(([id,label]) => (
+        <a href={'#'+id} data-section-link aria-current={id==='identity'?'location':undefined}>
+          {label}{id==='health' && issues.length>0 && <small> · {issues.length}</small>}
+        </a>
+      ))}
+    </nav>
+    <div class="settings-body">
+      <section class="settings-pane settings-group" id="history" data-pane aria-label="设置历史" hidden>
+        <h2>设置历史</h2>
+        <p>恢复会一并替换站点信息、导航、页面、装帧和排版。文章与原图不受影响。</p>
         <ConfigHistory kind="settings" revision={revision} />
-        <form data-settings-form>
-          <div id="identity"><SiteFields /></div>
-          <section class="settings-pane" id="binding">
-            <h2>书架与自动装帧</h2>
+      </section>
+      <form data-settings-form autocomplete="off" inert>
+        <SiteFields />
+        <section class="settings-pane" id="binding" data-pane aria-label="书架装帧" hidden>
+          <div class="settings-group">
+            <header class="settings-row">
+              <div><h2>书架布局</h2><p>这里控制整面书墙。调整单本封面、位置或摆件，请去书架陈列。</p></div>
+              <a href="/shelf-admin/">书架陈列 →</a>
+            </header>
             <div class="settings-grid">
               <label>每格最多
                 <select name="density">{[3,4,5,6,7].map(n=><option value={n} selected={binding.density===n}>{n} 本</option>)}</select>
               </label>
               <label>镜头移动速度
-                <select name="speed">{[.5,.75,1,1.25,1.5,2].map(n=><option value={n} selected={binding.speed===n}>{n} 倍</option>)}</select>
+                <select name="speed">{[...new Set([.5,.75,1,1.25,1.5,2,binding.speed])].sort((a,b)=>a-b).map(n=><option value={n} selected={binding.speed===n}>{n} 倍</option>)}</select>
               </label>
               <label>自动摆件
                 <select name="decor">
@@ -66,81 +79,85 @@ const initial = JSON.stringify({config,revision}).replace(/</g,'\\u003c');
                   {DECOR_KINDS.map(kind=><option value={kind} selected={binding.decor===kind}>{DECOR_META[kind].label}</option>)}
                 </select>
               </label>
-              <div class="seed-controls"><label>随机种子<input type="number" name="seed" value={binding.seed} min="0" max="999999" required /></label>
+              <div class="seed-controls"><label>装帧种子<input type="number" name="seed" value={binding.seed} min="0" max="999999" required /></label>
                 <button type="button" data-shuffle>换一组</button>
               </div>
             </div>
-            <p>同一种子会生成相同的纸色和尺寸变化。0 保留原始风格。手动摆件和指定留空的书格优先。</p>
-            <h3>分类规则</h3>
-            <p>保存后同步应用于已有书和新书。未指定厚度时按字数装帧，超过 5000 字会加厚。加上「精选」标签的文章会印一枚小圆点。</p>
-            {rules.map(category => {
-              const rule: PaperRule = category ? (Object.hasOwn(binding.categories,category) ? binding.categories[category] : {}) : binding.defaults;
-              return (
-                <div class="settings-rule" data-bind-rule={category}>
-                  <div class="settings-rule-head">
-                    <b>{category || '全架默认'}</b>
-                    <select data-preset aria-label={(category || '全架默认')+'的装帧预设'}>
-                      <option value="">套用预设…</option>
-                      {Object.keys(ruleSamples).map(key => <option value={key}>{key}</option>)}
-                      <option value="clear">清空规则</option>
-                    </select>
-                  </div>
-                  <div class="settings-grid">
-                    {fields.map(field=><label>{field.label}
-                      <select data-rule-key={field.key}>
-                        <option value="">{category ? '沿用默认' : '自动'}</option>
-                        {field.options.map(([key,title])=><option value={key} selected={rule[field.key]===key}>{title}</option>)}
-                      </select></label>)}
-                  </div>
-                </div>
-              );
-            })}
-            <p>已有 {locked} 本锁定。单本自定义优先，可以在<a href="/shelf-admin/">书架管理</a>锁定单本，或批量恢复本分类的规则。</p>
-          </section>
-          <section class="settings-pane" id="reading">
-            <h2>阅读排版</h2>
-            <div class="settings-grid">
-              <label>正文字体
-                <select name="font"><option value="sans" selected={reading.font==='sans'}>思源黑体</option><option value="serif" selected={reading.font==='serif'}>思源宋体</option></select>
-              </label>
-              <label>字号
-                <select name="size">
-                  {[0,...Array.from({length:11},(_,i)=>i+14)].map(n=><option value={n} selected={reading.size===n}>{n ? n+' px' : '自适应'}</option>)}
-                </select>
-              </label>
-              <label>行距倍数<input type="number" name="leading" min="1.4" max="2.4" step="0.05" value={reading.leading} required /></label>
-              <label>正文宽度 (rem)<input type="number" name="measure" min="30" max="55" value={reading.measure} required /></label>
-            </div>
-            <article class="reading-proof" data-reading-proof>
-              <h3>雨声入夜</h3>
-              <p>合上书时，风从窗边吹过。旧书页间夹着一张车票，背面写着一行铅笔字。远处的灯光落在雨里，像散在纸上的墨点。</p>
-              <code>const page = 27;</code>
-            </article>
-          </section>
-          <section class="settings-pane" id="health">
-            <h2>系统状态</h2>
-            <dl>
-              <div><dt>当前版本</dt><dd>v{version} · Node {process.versions.node}</dd></div>
-              <div><dt>服务已运行</dt><dd>{Math.floor(process.uptime()/3600)} 小时 {Math.floor(process.uptime()/60)%60} 分</dd></div>
-              <div><dt>数据位置</dt><dd>{resolveContentDir() ? '独立内容目录' : '项目内目录'}</dd></div>
-              <div><dt>磁盘可用</dt><dd>{disk ? (disk.bavail*disk.bsize/2**30).toFixed(1)+' GiB' : '未读取'}</dd></div>
-              <div><dt>文章总数</dt><dd>{posts.length} 篇，含草稿</dd></div>
-              <div><dt>画廊</dt><dd>{gallery.items.length} 张</dd></div>
-            </dl>
-            <p>{issues.length ? '存在以下内容问题' : '文章、书架与画廊配置读取正常。'}</p>
-            {issues.length>0 && <ul>{issues.map(v=><li>{v}</li>)}</ul>}
-            <details>
-              <summary>本次运行的最近错误（{diagnostics.length}）</summary>
-              {diagnostics.length ? <ol>{diagnostics.map(i=><li>{new Date(i.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {i.area} · {i.status}</li>)}</ol>
-                : <p>未记录到服务器错误。</p>}
-            </details>
-          </section>
-          <div class="settings-commit">
-            <output role="status" data-settings-message>保存前会自动备份设置。</output>
-            <button type="submit" disabled>保存设置</button>
+            <p class="settings-tip">相同种子生成相同的纸色和尺寸，填 0 可还原。手动摆件和指定留空的书格优先。</p>
           </div>
-        </form>
-      </div>
+          <div class="settings-group">
+            <header class="settings-row">
+              <div><h2>装帧规则</h2><p>先设置全架默认，个别分类可单独调整。已锁定的 {locked} 本书保持原样。</p></div>
+            </header>
+            <div class="settings-rule" data-bind-rule="">
+              <div class="rule-scope">
+                <label>应用范围<select data-rule-scope>
+                  <option value="">全架默认</option>
+                  {categories.filter(Boolean).map(category=><option value={category}>{category}</option>)}
+                </select></label>
+                <label>套用预设<select data-preset>
+                  <option value="">选择预设…</option>
+                  {Object.keys(ruleSamples).map(key => <option value={key}>{key}</option>)}
+                  <option value="clear">清空规则</option>
+                </select></label>
+              </div>
+              <div class="settings-grid">
+                {fields.map(field=><label>{field.label}
+                  <select data-rule-key={field.key}>
+                    <option value="">自动</option>
+                    {field.options.map(([key,title])=><option value={key}>{title}</option>)}
+                  </select></label>)}
+              </div>
+            </div>
+            <p class="rule-summary" data-rule-summary></p>
+            <div class="rule-list" data-rule-list></div>
+          </div>
+        </section>
+        <section class="settings-pane settings-group" id="reading" data-pane aria-label="阅读排版" hidden>
+          <header class="settings-row"><div><h2>阅读排版</h2><p>调整文章正文，下面的样张会同步更新。</p></div><button type="button" data-reset-reading>使用默认排版</button></header>
+          <div class="settings-grid">
+            <label>正文字体
+              <select name="font"><option value="sans" selected={reading.font==='sans'}>思源黑体</option><option value="serif" selected={reading.font==='serif'}>思源宋体</option></select>
+            </label>
+            <label>字号
+              <select name="size">
+                {[0,...Array.from({length:11},(_,i)=>i+14)].map(n=><option value={n} selected={reading.size===n}>{n ? n+' px' : '自适应'}</option>)}
+              </select>
+            </label>
+            <label>行距倍数<input type="number" name="leading" min="1.4" max="2.4" step="any" value={reading.leading} required /></label>
+            <label>正文宽度 (rem)<input type="number" name="measure" min="30" max="55" value={reading.measure} required /></label>
+          </div>
+          <article class="reading-proof" data-reading-proof>
+            <h3>雨声入夜</h3>
+            <p>合上书时，风从窗边吹过。旧书页间夹着一张车票，背面写着一行铅笔字。远处的灯光落在雨里，像散在纸上的墨点。</p>
+            <code>const page = 27;</code>
+          </article>
+        </section>
+        <section class="settings-pane settings-group" id="health" data-pane aria-label="系统状态" hidden>
+          <header class="settings-row"><h2>系统状态</h2><a href="/admin/data/">备份与恢复 →</a></header>
+          <dl>
+            <div><dt>当前版本</dt><dd>v{version} · Node {process.versions.node}</dd></div>
+            <div><dt>服务已运行</dt><dd>{Math.floor(process.uptime()/3600)} 小时 {Math.floor(process.uptime()/60)%60} 分</dd></div>
+            <div><dt>数据位置</dt><dd>{resolveContentDir() ? '独立内容目录' : '项目内目录'}</dd></div>
+            <div><dt>磁盘可用</dt><dd>{disk ? (disk.bavail*disk.bsize/2**30).toFixed(1)+' GiB' : '未读取'}</dd></div>
+            <div><dt>文章总数</dt><dd>{posts.length} 篇，含草稿</dd></div>
+            <div><dt>画廊</dt><dd>{gallery.items.length} 张</dd></div>
+          </dl>
+          <details><summary>存储与快照</summary><p>文章目录　<code>{postsDir()}</code></p><p>每篇文章保留最近 30 份快照，后台时间均为北京时间。</p></details>
+          <p>{issues.length ? '存在以下内容问题' : '文章、书架与画廊配置读取正常。'}</p>
+          {issues.length>0 && <ul>{issues.map(v=><li>{v}</li>)}</ul>}
+          <details>
+            <summary>本次运行的最近错误（{diagnostics.length}）</summary>
+            {diagnostics.length ? <ol>{diagnostics.map(i=><li>{new Date(i.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {i.area} · {i.status}</li>)}</ol>
+              : <p>未记录到服务器错误。</p>}
+          </details>
+        </section>
+        <div class="settings-commit">
+          <output role="status" data-settings-message>正在读取设置…</output>
+          <button type="button" data-discard hidden>撤销更改</button>
+          <button class="desk-cta" type="submit" title="Ctrl / ⌘ + S" disabled>保存设置</button>
+        </div>
+      </form>
     </div>
     <script type="application/json" data-settings-initial is:inline set:html={initial} />
   </div>

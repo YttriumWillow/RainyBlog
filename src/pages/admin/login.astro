@@ -1,9 +1,8 @@
 ---
-import Base from '../../layouts/Base.astro';
+import Base from '../../layouts/Admin.astro';
 import { assertSameOrigin, checkLoginRate, clearLoginFailures, clientIp, recordLoginFailure } from '../../lib/auth/guard';
 import { verifyPassword } from '../../lib/auth/password';
 import { createSessionToken, sessionCookieHeader } from '../../lib/auth/session';
-import '../../styles/admin.css';
 
 /**
  * next 只允许站内路径。
@@ -56,7 +55,7 @@ if (Astro.request.method === 'POST') {
 Astro.response.status = status;
 ---
 
-<Base title="登录" noindex>
+<Base title="登录">
   <div class="admin-login">
     <h1>登录</h1>
     {error && <p class="admin-error" role="alert">{error}</p>}

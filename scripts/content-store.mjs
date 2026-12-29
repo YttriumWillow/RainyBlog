@@ -202,7 +202,7 @@ async function resolveEntry(store, name) {
 }
 
 /** 只列元数据。浏览媒体和修改分类无需把所有历史原图放进内存。 */
-export async function storeIndex(store, history = true) {
+export async function storeIndex(store, history = true, descend = (_name) => true) {
   const files = new Map();
   const seen = new Set();
   async function collect(name, file) {
@@ -218,7 +218,7 @@ export async function storeIndex(store, history = true) {
     const key = name.normalize('NFC').toLowerCase();
     if (seen.has(key)) throw new Error('存在跨平台重名文件，请先改名 · ' + name);
     seen.add(key);
-    files.set(name, { size: st.size, mtimeMs: st.mtimeMs });
+    files.set(name, stamp(st));
   }
   async function walk(group, dir) {
     if (!await regular(dir, true)) return;
@@ -227,6 +227,7 @@ export async function storeIndex(store, history = true) {
       const file = path.join(dir, item.name);
       if (item.isSymbolicLink()) throw new Error('内容目录含符号链接，已暂停 · ' + name);
       if (item.isDirectory()) {
+        if (!descend(name)) continue;
         if ((group === 'posts' || group.startsWith('posts/')) && validName(name + '/article.md')) await walk(name, file);
         if (/^(uploads\/previews|\.history\/(snapshots|trash|media-trash|config-snapshots)|\.history\/snapshots\/[a-z0-9_-]+|\.history\/config-snapshots\/(gallery|shelf-display|settings))$/.test(name)) await walk(name, file);
       } else await collect(name, file);
@@ -238,6 +239,16 @@ export async function storeIndex(store, history = true) {
   return files;
 }
 
+function stamp(st) {
+  return { size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, ino: st.ino };
+}
+
+// 与 readEntry 共用路径和符号链接检查。缩略图缓存命中时也要确认原件仍然存在。
+export async function entryStamp(store, name) {
+  const st = await regular(await resolveEntry(store, name));
+  return st && st.size <= MAX_BACKUP ? stamp(st) : null;
+}
+
 export async function readEntry(store, name) {
   const file = await resolveEntry(store, name);
   const st = await regular(file);
@@ -245,14 +256,21 @@ export async function readEntry(store, name) {
   return readFile(file);
 }
 
-export async function readSelection(store, index, include = (_name) => true) {
+export async function readSelection(store, index, include = (_name) => true, parallel = false) {
   const files = emptyFiles();
+  const selected = [];
   let total = 0;
   for (const [name, info] of index) {
     if (!include(name)) continue;
     total += info.size;
     if (total > MAX_BACKUP) throw new Error('本次操作超过 48 MiB 上限，请分批处理或使用服务器文件备份。');
-    files.set(name, await readEntry(store, name));
+    selected.push(name);
+  }
+  const batch = parallel ? 12 : 1;
+  for (let start = 0; start < selected.length; start += batch) {
+    const names = selected.slice(start, start + batch);
+    const data = await Promise.all(names.map(name => readEntry(store, name)));
+    names.forEach((name,i) => files.set(name, data[i]));
   }
   validateFiles(files);
   return files;

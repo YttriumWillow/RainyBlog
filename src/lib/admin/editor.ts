@@ -179,11 +179,11 @@ if (form) {
   }
 
   if (recoveryKey) {
-    const statusbar = document.createElement('div');
+    const statusbar = form.querySelector('.admin-statebar')!;
     notice = document.createElement('p');
     notice.className = 'recovery-status';
     notice.setAttribute('role', 'status');
-    notice.textContent = storage ? '修改后会在当前浏览器自动备份，7 天后失效并在下次访问时清理。' : '浏览器存储不可用，自动备份已停用。';
+    notice.textContent = storage ? '自动备份到此浏览器，保留 7 天。' : '浏览器存储不可用，自动备份已停用。';
     statusbar.append(notice);
     panel = document.createElement('section');
     panel.className = 'recovery-panel';
@@ -192,7 +192,7 @@ if (form) {
     heading.textContent = '发现浏览器备份。可先查看差异再恢复，时间按北京时间显示。';
     candidates = document.createElement('ul');
     panel.append(heading, candidates);
-    form.prepend(statusbar, panel);
+    statusbar.after(panel);
     renderCandidates();
     window.addEventListener('storage', event => {
       if (event.storageArea === storage) renderCandidates();
@@ -210,14 +210,14 @@ if (form) {
   };
 
   form.addEventListener('input', (event) => {
-    if (event.target === upload || (event.target instanceof Element && event.target.closest('[data-hero-library], [data-hero-file]'))) return;
+    if (event.target === upload || (event.target instanceof Element && event.target.closest('dialog, [data-hero-file]'))) return;
     resumeEditing();
     setDirty(true);
     queueBackup();
   });
 
   form.addEventListener('change', (event) => {
-    if (event.target === upload || (event.target instanceof Element && event.target.closest('[data-hero-library], [data-hero-file]'))) return;
+    if (event.target === upload || (event.target instanceof Element && event.target.closest('dialog, [data-hero-file]'))) return;
     resumeEditing();
     setDirty(true);
     queueBackup();

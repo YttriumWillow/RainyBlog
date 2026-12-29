@@ -1,6 +1,21 @@
-import { allUploads, galleryPhotos, photoTile } from './image-client';
+import { allUploads, galleryPhotos } from './image-client';
 
 type Choice = { src: string; label: string; category?: string };
+
+/** 后台图片统一取小图，内置作品和旧上传图也无需下载原件。 */
+export const adminThumbnail = (src:string, trashed=false) =>
+  '/api/admin/media/?thumb='+encodeURIComponent(src)+(trashed?'&trashed=1':'');
+
+export function thumbnailTile(src:string, label:string, action:(tile:HTMLButtonElement)=>void) {
+  const tile=document.createElement('button');
+  tile.className='photo-tile'; tile.type='button'; tile.title=label;
+  tile.setAttribute('aria-label',label);
+  const image=document.createElement('img');
+  image.alt=''; image.loading='lazy'; image.decoding='async'; image.src=adminThumbnail(src);
+  image.onerror=()=>{ tile.disabled=true; image.alt='无法加载'; };
+  tile.append(image); tile.onclick=()=>action(tile);
+  return tile;
+}
 
 /** 封面和文章头图共用选图库。关闭窗口或切换来源后丢弃过时的请求。 */
 export function photoBrowser(dialog: HTMLDialogElement, current: () => string | undefined, pick: (src: string) => void) {
@@ -35,7 +50,7 @@ export function photoBrowser(dialog: HTMLDialogElement, current: () => string | 
       const render = () => {
         const matches = photos.filter(photo => !filter.value || photo.category === filter.value);
         tiles.replaceChildren(...matches.map(({ src, label }) => {
-          const tile = photoTile(src, label, () => pick(src));
+          const tile = thumbnailTile(src, label, () => pick(src));
           tile.dataset.url = src;
           return tile;
         }));

@@ -1,20 +1,17 @@
 ---
-import AdminNav from '../../components/AdminNav.astro';
-import Base from '../../layouts/Base.astro';
+import Base from '../../layouts/Admin.astro';
 import Icon from '../../components/Icon.astro';
 import ConfigHistory from '../../components/ConfigHistory.astro';
 import { readGallery } from '../../lib/gallery';
 import { IMAGE_ACCEPT } from '../../lib/images';
-import '../../styles/admin.css';
 import '../../styles/media.css';
 import '../../styles/gallery-admin.css';
 
 const gallery = await readGallery();
 ---
 
-<Base title="精选画廊管理" noindex>
+<Base title="精选画廊管理">
   <div class="wrap gallery-admin">
-    <AdminNav />
     <header class="ga-head">
       <div><h1>精选画廊</h1><span data-count></span></div>
       <div class="ga-tools">
@@ -33,7 +30,7 @@ const gallery = await readGallery();
           <label class="ga-batch">本批分类 <input data-batch list="gallery-categories" maxlength="30" placeholder="选择或新建分类" /></label>
         </div>
         <div class="ga-tools">
-          <button type="button" data-existing>从已上传中选择</button>
+          <button type="button" data-existing>从媒体库选择</button>
           <button type="button" data-upload>上传图片</button>
           <input data-files type="file" multiple accept={IMAGE_ACCEPT} hidden />
         </div>
@@ -41,6 +38,15 @@ const gallery = await readGallery();
       <datalist id="gallery-categories"></datalist>
       <p class="ga-help">勾选的作品按顺序公开，前三幅也会出现在首页。填写相同分类即可自动拼图。移出画廊不会删除原图或改变已用的书封和头图。</p>
       <p class="ga-status" role="status" data-status hidden></p>
+      <div class="ga-filters">
+        <input type="search" aria-label="搜索画廊" placeholder="搜索标题、说明或文件名" data-ga-query />
+        <select aria-label="画廊分类" data-ga-category><option value="">全部分类</option></select>
+        <select aria-label="精选状态" data-ga-state>
+          <option value="">全部作品</option><option value="yes">已精选</option><option value="no">未精选</option>
+        </select>
+        <button type="button" data-ga-reset>重置</button>
+      </div>
+      <p class="ga-help" role="status" data-ga-result hidden></p>
       <div class="ga-list" data-images></div>
       <template data-row>
         <article class="ga-image">

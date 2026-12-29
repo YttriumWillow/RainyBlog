@@ -1,21 +1,41 @@
 ---
-const path = Astro.url.pathname;
----
+import { version } from '../../package.json';
 
-<nav class="admin-nav" aria-label="后台导航">
-  <a href="/admin/" aria-current={path === '/admin/' ? 'page' : undefined}>文章</a>
-  <a href="/admin/posts/new/" aria-current={path === '/admin/posts/new/' ? 'page' : undefined}>新建</a>
-  <a href="/admin/#trash-panel">回收站</a>
-  <a href="/shelf-admin/" aria-current={path === '/shelf-admin/' ? 'page' : undefined}>书架管理</a>
-  <a href="/admin/gallery/" aria-current={path === '/admin/gallery/' ? 'page' : undefined}>精选画廊</a>
-  <a href="/admin/media/" aria-current={path === '/admin/media/' ? 'page' : undefined}>媒体库</a>
-  <a href="/admin/taxonomy/" aria-current={path === '/admin/taxonomy/' ? 'page' : undefined}>分类与标签</a>
-  <a href="/admin/links/" aria-current={path === '/admin/links/' ? 'page' : undefined}>站内链接</a>
-  <a href="/admin/settings/" aria-current={path === '/admin/settings/' ? 'page' : undefined}>设置</a>
-  <a href="/admin/data/" aria-current={path === '/admin/data/' ? 'page' : undefined}>数据管理</a>
-  <a href="/">回到书架</a>
-  {/* 退出登录是一个 POST：只靠 GET 的话，别人可以用一个 <img src> 骗你退出 */}
-  <form method="post" action="/api/admin/logout/" class="admin-nav__logout">
-    <button type="submit">退出登录</button>
-  </form>
+const path = Astro.url.pathname;
+const trash = path === '/admin/' && (Astro.url.searchParams.get('view') === 'trash' || Astro.url.searchParams.has('trashPreview'));
+const groups = [
+  { label: '内容', links: [
+    ['/admin/', '文章管理', 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h6'],
+    ['/admin/taxonomy/', '分类与标签', 'M3 4h9l9 9-8 8-10-10zM8 7a1.3 1.3 0 1 0 .01 2.6A1.3 1.3 0 0 0 8 7'],
+    ['/admin/links/', '站内链接', 'M10 13a4.5 4.5 0 0 0 6 .4l4-4a4.3 4.3 0 0 0-6-6l-2.5 2.5M14 11a4.5 4.5 0 0 0-6-.4l-4 4a4.3 4.3 0 0 0 6 6l2.5-2.5'],
+    ['/admin/?view=trash', '文章回收站', 'M3.5 6.5h17M9 6V3h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7'],
+  ] },
+  { label: '陈列与图片', links: [
+    ['/shelf-admin/', '书架陈列', 'M2 20h20M4 20V7h4v13M8 20V4h4v16M12 7l4-1 4 13-4 1z'],
+    ['/admin/gallery/', '精选画廊', 'M3 4h18v16H3zM3 12h18M10 4v8m4 0v8'],
+    ['/admin/media/', '媒体库', 'M6 3h15v14H6zM3 7v13h14m-11-6 4-4 3 3 2-2 6 5M16 6.2a1.2 1.2 0 1 0 .01 2.4A1.2 1.2 0 0 0 16 6.2'],
+  ] },
+  { label: '站点', links: [
+    ['/admin/settings/', '站点设置', 'M4 7h8m5 0h3M4 17h3m5 0h8M12 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0M7 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0'],
+    ['/admin/data/', '备份与恢复', 'M4 7h16v13H4zM3 3h18v4H3zM9 11h6'],
+  ] },
+];
+const current = trash ? '/admin/?view=trash' : path.startsWith('/admin/posts/') || path === '/admin/compare/' ? '/admin/' : path;
+---
+<nav class="admin-nav" id="desk-menu" aria-label="后台导航">
+  {groups.map(group => (
+    <div class="desk-group">
+      <span>{group.label}</span>
+      {group.links.map(([href,label,d]) => (
+        <a href={href} aria-current={current === href ? 'page' : undefined}>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={d}/></svg>
+          {label}
+        </a>
+      ))}
+    </div>
+  ))}
+  <footer>
+    <a href="/admin/settings/#health" title="查看运行状态">v{version}</a>
+    <form method="post" action="/api/admin/logout/"><button type="submit">退出登录</button></form>
+  </footer>
 </nav>

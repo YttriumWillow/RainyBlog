@@ -1,26 +1,28 @@
 ---
-import AdminNav from '../../components/AdminNav.astro';
-import Base from '../../layouts/Base.astro';
+import Base from '../../layouts/Admin.astro';
 import { listBackups, listEdits } from '../../../scripts/content-store.mjs';
 import { siteStore } from '../../lib/content/backup';
 import { formatTime } from '../../lib/admin/timeline';
-import '../../styles/admin.css';
 
 const [backups, edits] = await Promise.all([listBackups(siteStore()),listEdits(siteStore())]);
 const kind = (file:string) => file.includes('-taxonomy-') ? '分类与标签' : file.includes('-media-') ? '媒体库' : '撤销操作';
 const label = (file: string) => formatTime(Number(file.split('-')[0]));
 ---
-<Base title="数据管理" noindex>
+<Base title="备份与恢复">
   <div class="admin wrap data">
-    <AdminNav />
-    <header><h1>数据管理</h1><p>备份、迁移和恢复本书架上的内容。</p></header>
-    <section class="admin-panel">
+    <header class="desk-heading"><h1>备份与恢复</h1></header>
+    <nav class="desk-tabs" aria-label="数据操作">
+      <a href="#backup">下载备份</a>
+      <a href="#edits">撤销批量操作</a>
+      <a href="#restore">恢复与迁移</a>
+    </nav>
+    <section class="admin-panel" id="backup" data-area="backup">
       <h2>完整内容备份</h2>
       <p>包含文章、独立改稿、上传图片、馆藏、画廊、书架陈列、站点配置、历史版本和回收站。账号凭据、环境变量、浏览器临时备份和应用代码不在包内。</p>
       <a class="admin-primary" href="/api/admin/backup/" download>下载当前备份 ↓</a>
       <small class="admin-note">文件未经加密，可能包含私密内容，请妥善保管。在线打包最多 48 MiB 原始内容。</small>
     </section>
-    <section class="admin-panel" id="edits">
+    <section class="admin-panel" id="edits" data-area="edits">
       <h2>撤销批量操作</h2>
       <p>只恢复这次改动涉及的文件。如果文件后来又有更新，系统会停止撤销。撤销本身也会生成一条记录。</p>
       {edits.length === 0 ? <p>尚未操作媒体库或批量调整分类与标签。</p> : (
@@ -37,7 +39,7 @@ const label = (file: string) => formatTime(Number(file.split('-')[0]));
         </form>
       )}
     </section>
-    <section class="admin-panel">
+    <section class="admin-panel" id="restore" data-area="restore">
       <h2>恢复与迁移</h2>
       <p>只导入可信备份。先查看每个文件的变化，确认后才写入。恢复前会在本站保留一份回退点。</p>
       <form data-restore class="admin-form" method="post" enctype="multipart/form-data">
@@ -66,9 +68,9 @@ const label = (file: string) => formatTime(Number(file.split('-')[0]));
         </div>
       </form>
     </section>
-    <section class="admin-panel">
+    <section class="admin-panel" data-area="backup">
       <h2>回退点</h2>
-      <p class="admin-note">每次恢复或同步实际改动内容前自动创建，时间按北京时间显示。可直接下载，或在上方选择恢复。</p>
+      <p class="admin-note">每次恢复或同步实际改动内容前自动创建，时间按北京时间显示。可直接下载，或到<a href="#restore">恢复与迁移</a>选择回退点。</p>
       {backups.length === 0 && <p>暂无回退点。</p>}
       {backups.map(b => <div class="checkpoint"><time>{label(b.name)}</time>
         <span>{(b.size / 1024 / 1024).toFixed(2)} MiB</span>
@@ -79,6 +81,28 @@ const label = (file: string) => formatTime(Number(file.split('-')[0]));
 </Base>
 
 <script>
+  const areas = document.querySelectorAll<HTMLElement>('.data [data-area]');
+  const tabs = [...document.querySelectorAll<HTMLAnchorElement>('.data .desk-tabs a')];
+  function showArea() {
+    const current = tabs.find(tab => tab.hash === location.hash) ?? tabs[0];
+    for (const tab of tabs) {
+      if (tab === current) tab.setAttribute('aria-current','location');
+      else tab.removeAttribute('aria-current');
+    }
+    for (const section of areas) section.hidden = section.dataset.area !== current.hash.slice(1);
+  }
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('.data a[href^="#"]')) {
+    link.onclick = e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
+      e.preventDefault();
+      if (location.hash !== link.hash) history.pushState(null,'',link.hash);
+      showArea();
+      window.scrollTo({top:0,behavior:'instant'});
+    };
+  }
+  window.addEventListener('hashchange',showArea);
+  showArea();
+
   const edits = document.querySelector<HTMLFormElement>('[data-edits]');
   if (edits) {
     const select = edits.querySelector('select')!;
@@ -126,7 +150,7 @@ const label = (file: string) => formatTime(Number(file.split('-')[0]));
 </script>
 
 <style>
-  .data header { margin: 1rem 0 2rem; }
+  .data [data-area] { scroll-margin-top: calc(var(--header-h) + 8rem); }
   .data h1 { margin-bottom: .4rem; }
   .data h2 { font: 600 1.15rem var(--font-serif); }
   .data p { color: var(--ink-2); line-height: 1.8; font-size: .92rem; }
@@ -182,7 +206,7 @@ const label = (file: string) => formatTime(Number(file.split('-')[0]));
       if (!response.ok) throw new Error(result.error || '操作失败');
       if (action === 'restore') {
         status.textContent = '已恢复 ' + result.count + ' 个文件。';
-        location.replace('/admin/?msg=' + encodeURIComponent(status.textContent + '原内容可在数据管理中找回。'));
+        location.replace('/admin/?msg=' + encodeURIComponent(status.textContent + '可到「备份与恢复」找回原内容。'));
         return;
       }
       preview = result as Preview;
