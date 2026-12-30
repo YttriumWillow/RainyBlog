@@ -15,6 +15,7 @@ export class Drawing {
   materials = new Map<string, T.MeshBasicMaterial | LineMaterial>();
   colors = new Map<string, T.Color>();
   labels: T.MeshBasicMaterial[] = [];
+  reprint?: () => void;
   inks = new Map<T.MeshBasicMaterial, string>();
   private fade = -1;
   private emphasis = false;
@@ -213,13 +214,24 @@ export class Drawing {
     }
     this.line(pages, this.group, 'fine', .65);
     if (featured) this.solid(new T.CircleGeometry(2.25, 20), [0,-y+6,b+.56], tone === 'jiang' ? 'reverse' : 'accent', false);
-    this.ink(spineInk(title, w, h, band, flat, diamond, series), paper, w, h, [0,0,b+.35]);
+    const printSpine = () => spineInk(title, w, h, band, flat, diamond, series);
+    const spine = this.ink(printSpine(), paper, w, h, [0,0,b+.35]);
     // 只在取书时印制大封面，避免为整架书创建高分辨率纹理。
     let cover: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial> | undefined;
     let frame: typeof cover;
     let seal: T.Mesh | undefined;
     let marker: T.Mesh | undefined;
     let finishedMark: T.Mesh | undefined;
+    // 下载字体期间可以用本机宋体看书。字形就绪时只换印版，保留位置、阴影和取书进度。
+    this.reprint = () => {
+      const map = spine.material.map!;
+      map.image = printSpine();
+      map.needsUpdate = true;
+      if (cover) {
+        cover.material.map!.image = coverInk(title, id, d, h);
+        cover.material.map!.needsUpdate = true;
+      }
+    };
     return (pull: number, marked: boolean, illustrated = false, finished = false) => {
       // 管理器和读到一半的卷册共用书签。读完仅留下小圆印。
       if (marked && !marker) {

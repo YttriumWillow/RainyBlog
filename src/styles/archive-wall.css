@@ -11,7 +11,26 @@ html:has(.archive-wall) #below-shelf { scroll-margin-top: calc(var(--header-h) +
 }
 .archive-wall [hidden] { display: none !important; }
 .archive-wall:is(.ready, .entering) { height: calc(var(--stage) + var(--travel)); }
-.archive-wall.entering:not(.ready) { overflow: clip; visibility: hidden; }
+.shelf-loading { display: none; }
+.archive-wall:is(.entering, .ready):not([data-mode]) .shelf-loading {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  place-content: center;
+  justify-items: center;
+  color: var(--ink-2);
+  pointer-events: none;
+  animation: shelf-wait .16s .28s both;
+}
+.shelf-loading svg { width: 3.6rem; }
+.shelf-loading__book { stroke: var(--accent-ink); transform-origin: 44px 28px; transform: rotate(-16deg); }
+@keyframes shelf-wait { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .shelf-loading__book { animation: set-down 1.3s .3s ease-in-out infinite alternate; }
+  @keyframes set-down { to { transform: rotate(0); } }
+}
+.archive-wall.entering:not(.ready) :is(.shelf-controls, .shelf-ticks, .shelf-search kbd) { visibility: hidden; }
+.archive-wall:is(.entering, .ready):not([data-mode]) :is(.shelf-list, .volume-hud) { display: none; }
 .shelf-stage {
   position: sticky;
   top: var(--header-h);
@@ -47,7 +66,7 @@ html:has(.archive-wall) #below-shelf { scroll-margin-top: calc(var(--header-h) +
     linear-gradient(to top, var(--paper) 7%, transparent 19%),
     linear-gradient(var(--paper), transparent 19%);
 }
-.shelf-scene { opacity: 0; pointer-events: none; transition: opacity .24s var(--ease); }
+.shelf-scene { opacity: 0; pointer-events: none; }
 .shelf-jacket {
   position: absolute;
   top: 0;
@@ -83,7 +102,7 @@ html:has(.archive-wall) #below-shelf { scroll-margin-top: calc(var(--header-h) +
 .volume-copy:has(.volume-hero) .volume-meta { margin-top: .76rem; }
 [data-mode="3d"] .volume-cover { display: none; }
 [data-mode="3d"] .shelf-scene { opacity: 1; pointer-events: auto; }
-[data-mode="3d"] .shelf-list, .shelf-status {
+[data-mode="3d"] .shelf-list, .shelf-status, .shelf-loading span {
   position: absolute;
   clip-path: inset(50%);
   height: 1px;
@@ -146,23 +165,22 @@ html:has(.archive-wall) #below-shelf { scroll-margin-top: calc(var(--header-h) +
 [data-mode="2d"] .shelf-bay:not([data-current]) .flat-shelf:not(:hover) > * { opacity: .55; }
 [data-mode="2d"] .has-book .shelf-list { opacity: .46; }
 
-.archive-wall:not(.ready) .shelf-stage {
+.archive-wall:not(.ready, .entering) .shelf-stage {
   position: relative;
   top: auto;
   padding: 6rem var(--inset) 2rem;
   height: auto;
 }
-.archive-wall:not(.ready) :is(.shelf-controls, .shelf-scene, .shelf-ticks, .shelf-viewport::after) { display: none; }
-.archive-wall:not(.ready) .shelf-viewport { position: relative; height: auto; }
-.archive-wall:not(.ready) .shelf-viewport::after { display: none; }
-.archive-wall:not(.ready) .shelf-list {
+.archive-wall:not(.ready, .entering) :is(.shelf-controls, .shelf-scene, .shelf-ticks) { display: none; }
+.archive-wall:not(.ready, .entering) .shelf-viewport { position: relative; height: auto; }
+.archive-wall:not(.ready, .entering) .shelf-viewport::after { display: none; }
+.archive-wall:not(.ready, .entering) .shelf-list {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
   gap: 2.5rem;
 }
-.archive-wall:not(.ready) .shelf-bay { width: 100%; max-width: none; }
-.archive-wall:not(.ready) :is(.shelf-heading, .shelf-search) { top: 1.5rem; }
-.archive-wall:not(.ready) .shelf-heading { display: none; }
-.archive-wall:not(.ready) .shelf-search kbd { display: none; }
+.archive-wall:not(.ready, .entering) .shelf-bay { width: 100%; max-width: none; }
+.archive-wall:not(.ready, .entering) .shelf-search { top: 1.5rem; }
+.archive-wall:not(.ready, .entering) :is(.shelf-heading, .shelf-search kbd) { display: none; }
 
 .shelf-heading, .shelf-search, .shelf-controls, .shelf-ticks, .shelf-hover {
   position: absolute;
@@ -313,8 +331,8 @@ html:has(.archive-wall) #below-shelf { scroll-margin-top: calc(var(--header-h) +
   height: .7rem;
   border-radius: 50%;
   background: currentColor;
-  transition: translate .2s var(--ease);
 }
+.shelf-view[data-switched] i { transition: translate .2s var(--ease); }
 .shelf-view[aria-checked="true"] .view-track { color: var(--accent-ink); background: var(--accent-soft); }
 .shelf-view[aria-checked="true"] i { translate: .93rem 0; }
 .shelf-progress { justify-self: center; gap: clamp(.35rem, 1.4vw, 1.65rem); }

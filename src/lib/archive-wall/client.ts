@@ -4,24 +4,33 @@ import { onPage } from '../page';
 import { isReadingKey, localReading, readLabel, readState } from '../reading-log';
 import { mountOverview } from './overview';
 import { navigate } from 'astro:transitions/client';
-import { loadSpineFont } from './lettering';
+import { loadScene, prefersDepth, sceneCache } from './startup';
 import type { SceneModel } from './library';
 import type { mountScene } from './scene3d';
 
+type ShelfScene = ReturnType<typeof mountScene>;
+const cache = sceneCache<ShelfScene>();
 onPage('[data-archive-wall]', mountShelf);
+window.addEventListener('pagehide', cache.clear);
 
 function mountShelf(root: HTMLElement, signal: AbortSignal) {
-  if (!root.querySelector('[data-shelf-model]')) return;
+  const key = root.querySelector('[data-shelf-model]')?.textContent;
+  if (!key) { cache.clear(); return; }
+  const model: SceneModel = JSON.parse(key);
+  let wants3D = prefersDepth();
+  if (!wants3D) cache.clear();
   const get = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const all = <T extends HTMLElement = HTMLElement>(selector: string) => [...root.querySelectorAll<T>(selector)];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const stage = get('.shelf-stage');
   const viewport = get('.shelf-viewport');
   const flat = get('.shelf-list');
-  const canvas = get<HTMLCanvasElement>('.shelf-scene');
+  const placeholder = get<HTMLCanvasElement>('.shelf-scene');
+  const cached = cache.take(key);
+  const canvas = cached?.canvas ?? placeholder;
+  if (cached) placeholder.replaceWith(canvas);
   const jacket = get<HTMLImageElement>('.shelf-jacket');
   const leader = root.querySelector<SVGSVGElement>('.shelf-leader')!;
-  const model: SceneModel = JSON.parse(get('[data-shelf-model]').textContent!);
   const bays = all('.shelf-bay');
   const books = all<HTMLAnchorElement>('[data-book]');
   const byId = new Map(books.map(book => [book.dataset.book!, book]));
@@ -45,8 +54,8 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   const pad = (n: number) => String(n).padStart(2, '0');
   let current = -1;
   let selected: HTMLAnchorElement | null = null;
-  let view: ReturnType<typeof mountScene> | null = null;
-  let wants3D = false;
+  let view: ShelfScene | null = null;
+  let viewRequest = 0, sceneTimeout = 0;
   let stride = 0, progress = 0, goal = 0, velocity = 0, lastScroll = 0;
   let priorTime = 0, frame = 0, settleTimer = 0, copyTimer = 0;
   const cameraAt = (value: number) => cameraOnPath(model.bays, value);
@@ -131,7 +140,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   // 正视与立体共用同一套层板、隔板和书籍坐标。平面投影不依赖 WebGL。
   let flatW = 0, flatH = 0, flatUnit = 0;
   function positionFlat() {
-    if (view || !flatW || !flatH) return;
+    if (root.dataset.mode !== '2d' || !flatW || !flatH) return;
     const unit = Math.min(flatW / (center.span * (flatW < 750 ? 1.04 : 1.32)), flatH / (TIER_HEIGHT * 1.97));
     if (flatUnit !== unit) {
       flat.style.setProperty('--unit', unit + 'px');
@@ -142,11 +151,17 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     flat.style.transform = `translate3d(${offset(center.cx)}px, ${offset(center.cy)}px, 0)`;
   }
 
-  function setView(three: boolean) {
-    root.dataset.mode = three ? '3d' : '2d';
+  function showPreference(three: boolean) {
     toggle.setAttribute('aria-checked', String(three));
     toggle.title = three ? '切换为正视' : '切换为立体';
     get('[data-view-name]').textContent = three ? '立体' : '正视';
+  }
+
+  function setView(three: boolean) {
+    clearTimeout(sceneTimeout);
+    viewport.removeAttribute('aria-busy');
+    root.dataset.mode = three ? '3d' : '2d';
+    showPreference(three);
     for (const [i, bay] of bays.entries()) bay.inert = three && i !== current;
     if (!three) {
       view?.dispose();
@@ -158,33 +173,47 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     }
   }
 
-  async function chooseView(three: boolean, save = true) {
+  async function chooseView(three: boolean, save = true, reuse?: ShelfScene) {
+    const request = ++viewRequest;
     wants3D = three;
     if (save) {
       try { localStorage.setItem('shelf-view', three ? '3d' : '2d'); } catch {}
     }
     if (!three) { setView(false); return; }
     if (view) return;
+    showPreference(true);
+    viewport.setAttribute('aria-busy', 'true');
+    // 慢网超时后让读者继续用正视图。迟来的模块不能覆盖之后的主动选择。
+    sceneTimeout = window.setTimeout(() => {
+      if (request !== viewRequest || signal.aborted) return;
+      void chooseView(false, false);
+      toggle.title = '立体资源加载较慢，点击重试';
+    }, 8000);
     try {
-      const [{ mountScene }] = await Promise.all([
-        import('./scene3d'),
-        loadSpineFont(model.bays.flatMap(b => b.labels.map(l => l.title))),
-      ]);
-      if (signal.aborted || !wants3D || view) return;
-      view = mountScene(canvas, model, { hud, leader, jacket, onHover });
+      const reader = { hud, leader, jacket, onHover };
+      if (reuse) {
+        view = reuse;
+        view.resume(reader);
+      } else {
+        const { mountScene } = await loadScene();
+        if (signal.aborted || request !== viewRequest || !wants3D) return;
+        view = mountScene(canvas, model, reader);
+      }
       view.resize();
       view.reading(reading);
       view.move(center, current);
       if (selected) view.select(selected.dataset.book!);
+      view.paint();
       setView(true);
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted || request !== viewRequest) return;
       console.warn('立体书架不可用，已切换到正视图。', error);
       fallback();
     }
   }
 
   function fallback() {
+    viewRequest++;
     wants3D = false;
     setView(false);
     toggle.disabled = true;
@@ -406,11 +435,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   for (const book of books) book.tabIndex = -1;
   root.classList.add('ready');
   root.classList.remove('entering');
-  setView(false);
   measure();
-  let stored = '';
-  try { stored = localStorage.getItem('shelf-view') ?? ''; } catch {}
-  void chooseView(!reduced.matches && stored !== '2d', false);
   const deepBook = byId.get(new URL(location.href).searchParams.get('book') ?? '');
   if (deepBook) go(bayOf(deepBook), deepBook, true);
   else {
@@ -418,6 +443,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     goal = progress = Math.round(lastScroll);
     render(cameraAt(progress), progress);
   }
+  void chooseView(wants3D, false, cached);
   window.addEventListener('wheel', () => { wheelTime = performance.now(); }, { passive: true, signal });
   window.addEventListener('scroll', onScroll, { passive: true, signal });
   const resize = new ResizeObserver(measure);
@@ -428,11 +454,18 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   }, { signal });
   signal.addEventListener('abort', () => {
     resize.disconnect();
-    view?.dispose(true);
+    clearTimeout(sceneTimeout);
+    if (view) {
+      cache.put(key, view);
+      view = null;
+    }
     cancelMotion();
     clearTimeout(copyTimer);
   });
-  toggle.onclick = () => void chooseView(!wants3D);
+  toggle.onclick = () => {
+    toggle.toggleAttribute('data-switched', true);
+    void chooseView(!wants3D);
+  };
   ticks.forEach((tick, i) => (tick.onclick = () => go(i)));
   categories.forEach(button => (button.onclick = () => go(Number(button.dataset.categoryIndex))));
   prev.onclick = () => go(Math.round(goal) - 1);

@@ -5,10 +5,14 @@ import { toVertical } from '../shelf/text';
 const serif = '"Rainy Han Serif","Source Han Serif SC","Noto Serif SC","Songti SC","STSong",SimSun,"Times New Roman",serif';
 const latin = /^[\x21-\x7e]+$/;
 
-/** Canvas 已绘制的像素不会随字体下载自动更新，等本次用到的标题字形即可。 */
-export async function loadSpineFont(titles: string[]) {
+/** 只请求实际用到的字形。已就绪时不用再给 Canvas 重印一遍文字。 */
+export function loadSpineFont(titles: string[]) {
   try {
-    await document.fonts?.load('600 18px "Rainy Han Serif"', titles.join(''));
+    const face = '600 18px "Rainy Han Serif"';
+    const text = titles.join('');
+    if (text && document.fonts && !document.fonts.check(face, text)) {
+      return document.fonts.load(face, text).then(() => true, () => false);
+    }
   } catch {
     // 离线或字体加载失败时继续使用系统宋体。
   }

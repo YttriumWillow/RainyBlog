@@ -1,6 +1,7 @@
 ---
 import { loadSiteConfig } from '../data/site';
 import { adminEnabled } from '../lib/auth/guard';
+import Icon from './Icon.astro';
 
 const site = await loadSiteConfig();
 const showAdmin = adminEnabled();
@@ -8,33 +9,75 @@ const year = new Date().getFullYear();
 const contact = site.contact?.trim() ?? '';
 const contactHref = /^https:\/\/[^\s]+$/i.test(contact) ? contact :
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) ? 'mailto:' + contact : '';
+// 页首已提供全文搜索。只在自定义导航省掉画廊或归档时补入口。
+const linked = (path: string) => site.nav.some(item => item.href === path || item.href + '/' === path);
 ---
 
 <footer class="site-footer">
   <div class="wrap site-footer__inner">
-    <span class="site-footer__brand">
+    <div class="site-footer__brand">
       <span>© {year} {site.author || site.title}</span>
-    </span>
-    <span class="site-footer__spacer"></span>
-    {contactHref && <a href={contactHref} rel="me noopener">联系作者</a>}
-    {
-      site.links.github && (
-        <a href={site.links.github} rel="me noopener" target="_blank">
-          GitHub
-        </a>
-      )
-    }
-    <a href="/gallery/">精选画廊</a>
-    <a href="/categories/" data-astro-reload>分类</a>
-    <a href="/search/" data-astro-reload>全文搜索</a>
-    <a href="/rss.xml" data-astro-reload>RSS</a>
-    {
-      showAdmin && (
-        <>
-          <a href="/admin/" data-astro-reload>写作后台</a>
-          <a href="/shelf-admin/" data-astro-reload>书架管理</a>
-        </>
-      )
-    }
+      {contactHref && <a href={contactHref} rel="me noopener">联系作者</a>}
+      {site.links.github && <a href={site.links.github} rel="me noopener" target="_blank">GitHub</a>}
+    </div>
+    <nav aria-label="页脚">
+      {!linked('/gallery/') && <a href="/gallery/">画廊</a>}
+      {!linked('/archive/') && <a href="/archive/">归档</a>}
+      <details class="feed-menu">
+        <summary><Icon name="rss" />RSS 订阅</summary>
+        <div class="feed-sheet">
+          <span>将地址粘贴到 RSS 阅读器</span>
+          <code tabindex="0" aria-label="RSS 订阅地址">{(Astro.site ?? Astro.url).origin}<wbr />/rss.xml</code>
+          <a data-astro-reload href="/rss.xml" target="_blank" rel="noopener">打开订阅源 <Icon name="arrow-right" /></a>
+          <button type="button" hidden aria-live="polite">复制地址</button>
+        </div>
+      </details>
+      <a href="#main" data-top data-astro-reload>回到顶部 <Icon name="chevron-up" /></a>
+      {showAdmin && <a class="author-entry" href="/admin/" data-astro-reload title="写作后台与书架陈列">
+        <Icon name="edit" />作者入口
+      </a>}
+    </nav>
   </div>
 </footer>
+
+<script>
+  import { onPage } from '../lib/page';
+
+  onPage('.site-footer', (root, signal) => {
+    const menu = root.querySelector('details')!;
+    const address = menu.querySelector('code')!;
+    const copy = menu.querySelector('button')!;
+    const url = menu.querySelector('a')!.href;
+    address.replaceChildren(location.origin, document.createElement('wbr'), '/rss.xml');
+    const select = () => window.getSelection()?.selectAllChildren(address);
+    address.onfocus = address.onclick = select;
+    copy.hidden = false;
+    menu.ontoggle = () => { copy.textContent = '复制地址'; };
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        copy.textContent = '已复制';
+      } catch {
+        address.focus();
+        select();
+        copy.textContent = '请手动复制';
+      }
+    };
+    document.addEventListener('click', e => {
+      if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+    }, { signal });
+    document.addEventListener('keydown', e => {
+      if (menu.open && e.key === 'Escape') {
+        menu.open = false;
+        menu.querySelector('summary')?.focus();
+      }
+    }, { signal });
+    root.querySelector<HTMLAnchorElement>('[data-top]')!.onclick = e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      document.getElementById('main')?.focus({ preventScroll: true });
+      if (location.hash === '#below-shelf') history.replaceState(history.state, '', location.pathname + location.search);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+  });
+</script>

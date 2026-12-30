@@ -67,6 +67,19 @@ const reading = !noindex && /^\/(?:gallery\/|archive\/|about\/|p\/.+|posts\/.+)?
       })();
     </script>
     <script>
+      import { loadScene, prefersDepth } from '../lib/archive-wall/startup';
+
+      function warmShelf() {
+        // 首页模块仍会处理加载失败，并且只在需要立体视图时才创建 WebGL 上下文。
+        if (prefersDepth()) void loadScene().catch(() => {});
+      }
+      if (document.querySelector('[data-shelf-model]')) warmShelf();
+      document.addEventListener('astro:before-preparation', event => {
+        if (event.to.pathname !== '/' || event.from.pathname === '/') return;
+        // 从文章等子页首次进入书架时，和首页 HTML 并行取脚本。
+        void import('../lib/archive-wall/client').catch(() => {});
+        warmShelf();
+      });
       document.addEventListener('astro:before-swap', event => {
         // 服务器返回的默认纸色是浅色，切页截图前就沿用读者选择的主题。
         event.newDocument.documentElement.dataset.theme = document.documentElement.dataset.theme;

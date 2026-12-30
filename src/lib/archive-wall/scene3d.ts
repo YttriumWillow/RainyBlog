@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Drawing } from './geometry';
+import { loadSpineFont } from './lettering';
 import { scenerySketch } from './scenery';
 import { BOOK_DEPTH as DEPTH, fitCover, printArea } from './display';
 import { previewSrc } from '../images';
@@ -182,8 +183,9 @@ interface Reader {
 /** 管理器只预览当前格，使用相同的实体、镜头和拾取逻辑，不引入首页的滚动和取书事件。 */
 export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?: Reader) {
   let { bays } = model;
-  const heading = reader?.hud.parentElement!.querySelector<HTMLElement>('.shelf-heading');
-  const dot = reader?.leader.querySelector('circle'), line = reader?.leader.querySelector('path');
+  let heading: HTMLElement | null | undefined;
+  let dot: SVGCircleElement | null | undefined, line: SVGPathElement | null | undefined;
+  let jacket: HTMLImageElement | undefined;
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const world = new T.Scene();
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, CAMERA_DISTANCE * 2);
@@ -200,20 +202,31 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
   const pointer = new T.Vector2(), tilt = new T.Vector2(), ray = new T.Raycaster();
   let palette = paletteOf(canvas);
   world.background = palette.paper;
-  let width = 1, height = 1, focused = 0;
+  let width = 0, height = 0, focused = 0;
   let center = cameraOnPath(bays, 0);
   let selected: string | null = null, hovered: string | null = null;
   let marked: string | null = null;
   let records: ReadonlyMap<string, { percent: number }> = new Map();
-  let inside = false, last = 0, raf = 0, disposed = false;
+  let inside = false, last = 0, raf = 0, disposed = false, suspended = false;
   let hitDirty = true, aimed: Hit | null = null;
   let visible: ReturnType<typeof buildRow>[] = [];
 
   function request() {
-    if (!raf && !disposed) raf = requestAnimationFrame(render);
+    if (!raf && !disposed && !suspended) raf = requestAnimationFrame(render);
   }
-  const jacket = reader?.jacket;
-  if (jacket) jacket.onload = jacket.onerror = request;
+  function bindReader(next?: Reader) {
+    if (jacket) {
+      jacket.hidden = true;
+      jacket.onload = jacket.onerror = null;
+    }
+    reader = next;
+    heading = reader?.hud.parentElement!.querySelector<HTMLElement>('.shelf-heading');
+    dot = reader?.leader.querySelector('circle');
+    line = reader?.leader.querySelector('path');
+    jacket = reader?.jacket;
+    if (jacket) jacket.onload = jacket.onerror = request;
+  }
+  bindReader(reader);
   function refreshPointer() {
     hitDirty = true;
     request();
@@ -223,12 +236,13 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
     rows.clear();
     visible = [];
   }
-  const observer = new MutationObserver(() => {
+  function refreshPalette() {
     palette = paletteOf(canvas);
     world.background = palette.paper;
     for (const row of rows.values()) for (const { art } of row.drawings) art.theme(palette);
     request();
-  });
+  }
+  const observer = new MutationObserver(refreshPalette);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   function point(e: MouseEvent) {
@@ -276,9 +290,17 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
     }
     for (let i = start; i <= end; i++) {
       if (rows.has(i)) continue;
+      const fonts = reader && i >= 0
+        ? loadSpineFont(bays.slice(i * 2, i * 2 + 2).flatMap(bay => bay.labels.map(label => label.title)))
+        : undefined;
       const layer = buildRow(world, model, i, sceneryByRow.get(i) ?? []);
       for (const { art } of layer.drawings) art.theme(palette);
       rows.set(i, layer);
+      void fonts?.then(loaded => {
+        if (!loaded || rows.get(i) !== layer) return;
+        for (const { art } of layer.drawings) art.reprint?.();
+        request();
+      });
     }
     visible = [...rows.values()];
   }
@@ -434,10 +456,47 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
     }
   }
   return {
+    canvas,
+    available() {
+      return !disposed && !renderer.getContext().isContextLost();
+    },
+    // 页面切走后保留一个有限期的绘制上下文，断开所有旧 DOM 和动画。
+    suspend() {
+      suspended = true;
+      cancelAnimationFrame(raf);
+      raf = last = 0;
+      observer.disconnect();
+      bindReader();
+      canvas.remove();
+      inside = false;
+      hovered = selected = aimed = null;
+      pointer.set(0, 0);
+      tilt.set(0, 0);
+      records = new Map();
+      for (const layer of rows.values()) for (const n of layer.nodes) {
+        n.t = n.hover = 0;
+        n.wave = WAVE_TIME;
+      }
+    },
+    resume(next: Reader) {
+      suspended = false;
+      bindReader(next);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      refreshPalette();
+    },
+    // 让路由截取的第一帧就包含正确的投影，避免先截到空画布。
+    paint() {
+      cancelAnimationFrame(raf);
+      render(performance.now());
+      if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost');
+    },
     resize() {
-      width = canvas.clientWidth || 1;
-      height = canvas.clientHeight || 1;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+      const ratio = Math.min(devicePixelRatio, 2);
+      if (w === width && h === height && renderer.getPixelRatio() === ratio) return;
+      width = w;
+      height = h;
+      if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
       refreshPointer();
     },
@@ -485,17 +544,14 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
       disposed = true;
       cancelAnimationFrame(raf);
       observer.disconnect();
-      if (jacket) {
-        jacket.hidden = true;
-        jacket.onload = jacket.onerror = null;
-      }
+      bindReader();
       canvas.removeEventListener('pointermove', movePointer);
       canvas.removeEventListener('pointerleave', leave);
       clearRows();
       // 同一 canvas 再次开启立体视图时会复用 WebGL 上下文。
       renderer.resetState();
       renderer.dispose();
-      if (releaseContext) renderer.forceContextLoss();
+      if (releaseContext && !renderer.getContext().isContextLost()) renderer.forceContextLoss();
     },
   };
 }

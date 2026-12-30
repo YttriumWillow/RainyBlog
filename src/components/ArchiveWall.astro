@@ -32,6 +32,23 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
   style={`--steps:${bays.length > 1 ? bays.length - 1 + .28 : 0}`}>
   {firstBay ? (
     <div class="shelf-stage">
+      <script is:inline>
+        // 在解析第一排书之前预留最终高度。没有 JS 时仍能直接浏览每格的文章链接。
+        (() => {
+          const wall = document.currentScript?.closest('[data-archive-wall]');
+          if (!wall || wall.classList.contains('ready')) return;
+          wall.classList.add('entering');
+          // 入口脚本被拦截时仍要让读者看到可点击的静态书架。
+          setTimeout(() => wall.classList.remove('entering'), 8000);
+        })();
+      </script>
+      <div class="shelf-loading" role="status">
+        <svg viewBox="0 0 58 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <path d="M1 29h56M12 9h7v20h-7zM12 13h7M21 3h8v26h-8zM21 25h8"/>
+          <path class="shelf-loading__book" d="M37 8h7v20h-7zM37 12h7"/>
+        </svg>
+        <span>正在展开书架</span>
+      </div>
       <div class="shelf-heading">
         <p class="shelf-number"><span data-bay-index>01</span><i></i>{pad(bays.length)}</p>
         <h1><span class="shelf-category">{firstBay.category}</span><small class="shelf-count">{firstBay.count} 篇</small></h1>
