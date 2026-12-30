@@ -210,7 +210,7 @@ export function coverPicker(root: HTMLElement, update: (cover?: BookCover) => vo
     previewTheme(document.documentElement.dataset.theme === 'dark');
     choose(book.cover);
     dialog.showModal();
-    void showImages('gallery');
+    void showImages();
   };
   return {
     dialog,

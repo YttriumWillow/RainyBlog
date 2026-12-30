@@ -432,6 +432,8 @@ html:has(.archive-wall) #below-shelf { scroll-margin-top: calc(var(--header-h) +
   color: var(--ink-2);
 }
 .volume-tools { flex: none; padding-bottom: .5rem; border-bottom: 1px solid var(--rule); }
+.volume-tools:has([data-edit-book]) { gap: .48rem; flex-wrap: wrap; row-gap: 0; }
+.volume-tools a { display: inline-flex; align-items: center; min-height: 2rem; color: var(--accent-ink); }
 .volume-tools input { position: absolute; width: 68%; }
 .volume-info { display: flex; flex-direction: column; min-height: 0; }
 .volume-copy { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }

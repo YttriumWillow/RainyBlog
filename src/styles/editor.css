@@ -177,6 +177,40 @@
   font-size: .79rem;
 }
 .sa-links a { color: var(--accent-ink); text-decoration: none; }
+.sa-copy { display: block; color: var(--accent-ink); font-size: .84rem; padding-block: .6rem; }
+.binding-transfer {
+  width: min(34rem, 94vw);
+  max-height: 90dvh;
+  margin: auto;
+  padding: clamp(1rem, 4vw, 1.65rem);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+  background: var(--paper);
+}
+.binding-transfer::backdrop { background: rgb(18 16 12 / .46); }
+.binding-transfer[open] { display: flex; flex-direction: column; gap: .62rem; }
+.binding-transfer > * { flex: none; }
+.binding-transfer .sa-row { justify-content: space-between; }
+.binding-transfer strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.binding-transfer button { padding-block: .35rem; }
+.binding-transfer [data-transfer-close] { font-size: 1.6rem; line-height: 1; width: 2rem; }
+.binding-transfer :is([data-transfer-look], [data-transfer-total], .transfer-size) { color: var(--ink-2); font-size: .82rem; }
+.binding-transfer .transfer-size { display: flex; align-items: center; gap: .4rem; }
+.transfer-filter { display: grid; grid-template-columns: 1fr minmax(6rem,35%); gap: 1rem; }
+.transfer-filter :is(select,input) { min-width: 0; padding: .42rem .1rem; border: none; border-bottom: 1px solid var(--rule-strong); }
+.binding-transfer [data-transfer-list] {
+  flex: 1 1 auto; min-height: 5rem; max-height: 40dvh;
+  overflow-y: auto; overscroll-behavior: contain;
+  border-block: 1px solid var(--rule); padding-block: .35rem;
+}
+.binding-transfer [data-transfer-list] label {
+  display: grid; align-items: center; gap: .7rem; grid-template-columns: auto minmax(0,1fr) auto;
+  min-height: 2.75rem; padding: .36rem .35rem; cursor: pointer; overflow-wrap: anywhere;
+}
+.binding-transfer [data-transfer-list] small { max-width: 7rem; }
+.binding-transfer [data-transfer-list] label:has(:disabled) { opacity: .55; cursor: default; }
+.binding-transfer [data-transfer-list] label:has(:checked) { background: var(--accent-soft); }
+.binding-transfer [data-transfer-apply] { flex: none; border: 1px solid var(--accent-ink); padding: .55rem 1rem; color: var(--accent-ink); }
 .shelf-admin fieldset {
   min-width: 0;
   margin-block: 1.4rem;

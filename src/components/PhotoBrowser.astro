@@ -7,4 +7,18 @@ import '../styles/media.css';
   <select aria-label="选择画廊分类" data-photo-category hidden></select>
   <a href="/admin/gallery/" target="_blank" rel="noopener">管理画廊 ↗</a>
 </div>
+<div class="photo-controls">
+  <label class="photo-search">搜索图片
+    <input type="search" data-photo-search placeholder="输入标题、分类或文件名" autocomplete="off" />
+  </label>
+  <div class="photo-views" role="group" aria-label="图片筛选">
+    <button type="button" data-photo-view="all" aria-pressed="true">全部</button>
+    <button type="button" data-photo-view="recent" aria-pressed="false">最近用过</button>
+    <button type="button" data-photo-view="favorites" aria-pressed="false">收藏</button>
+  </div>
+</div>
 <div class="media-grid" data-photo-tiles></div>
+<div class="photo-pagination">
+  <span data-photo-count role="status" aria-live="polite"></span>
+  <button type="button" data-photo-more hidden>显示更多</button>
+</div>

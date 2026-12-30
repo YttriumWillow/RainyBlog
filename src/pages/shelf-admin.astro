@@ -140,6 +140,7 @@ const fields = [
               <button type="button" data-act="follow">本分类套用规则</button>
             </div>
             <small data-lock-hint>锁定后保留当前外观。批量套用保留封面、摆放和锁定项。</small>
+            <button type="button" data-act="copy-style" aria-haspopup="dialog" class="sa-copy">将这本书的装帧用到其他书 →</button>
             <CoverPicker />
             {fields.map(({ key, label, values, labels }) => (
               <fieldset data-field={key}>
@@ -157,6 +158,32 @@ const fields = [
             <small>调整只影响书架。要换分类，在「编辑文章」中修改分类即可。</small>
           </section>
         </div>
+        <dialog class="binding-transfer" data-transfer aria-labelledby="transfer-title">
+          <div class="sa-row">
+            <h2 id="transfer-title">复用装帧</h2>
+            <button type="button" data-transfer-close aria-label="关闭复用装帧">×</button>
+          </div>
+          <strong data-transfer-title></strong>
+          <p data-transfer-look></p>
+          <label class="transfer-size"><input type="checkbox" data-transfer-size checked /> 同时复制高度、厚度档位</label>
+          <div class="transfer-filter">
+            <input type="search" data-transfer-query aria-label="查找目标书名" placeholder="查找书名" autofocus />
+            <select data-transfer-category aria-label="筛选目标分类">
+              <option value="">全部分类</option>
+              {categories.map(category => <option value={category}>{category}</option>)}
+            </select>
+          </div>
+          <div class="sa-row">
+            <button type="button" data-transfer-all>全选匹配项</button>
+            <button type="button" data-transfer-clear>清空选择</button>
+          </div>
+          <div data-transfer-list role="group" aria-label="选择应用装帧的书"></div>
+          <small>保留每本书的封面和摆放，已锁定的书不可选。预览后可撤销。</small>
+          <div class="sa-row">
+            <span role="status" data-transfer-total></span>
+            <button type="button" data-transfer-apply>套用并预览</button>
+          </div>
+        </dialog>
         <script type="application/json" data-shelf-payload is:inline set:html={payload} />
       </>
     )}

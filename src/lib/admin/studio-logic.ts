@@ -15,6 +15,22 @@ export const commands = {
 } as const;
 
 export type StudioCommand = keyof typeof commands;
+
+export const writingTemplates = {
+  technical: { label: '技术笔记', sections: ['背景与目标', '方案与实现', '验证与结果', '参考资料'] },
+  essay: { label: '随笔', sections: ['缘起', '记录', '余想'] },
+  algorithm: { label: '算法题解', sections: ['题目与约束', '解题思路', '正确性说明', '复杂度分析', '代码与样例'] },
+  reading: { label: '读书笔记', sections: ['书目信息', '内容摘记', '思考与回应', '延伸阅读'] },
+} as const;
+
+export type WritingTemplate = keyof typeof writingTemplates;
+
+export function templateInsertion(existing: string, key: WritingTemplate) {
+  const gap = !existing || existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
+  const headings = writingTemplates[key].sections.map(section => '## ' + section);
+  return { text: gap + headings.join('\n\n\n') + '\n\n', cursor: gap.length + headings[0].length + 2 };
+}
+
 export interface PublishedPost { id: string; title: string; url: string; series?: string; volume?: number }
 export function makeCommand(command: StudioCommand, selected: string, atLineStart: boolean) {
   const item = commands[command];

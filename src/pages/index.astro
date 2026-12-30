@@ -6,12 +6,16 @@ import { getPublishedPosts } from '../lib/posts';
 import { lastChange } from '../lib/content/publication';
 import { featuredImages } from '../lib/gallery';
 import { previewSrc } from '../lib/images';
+import { adminEnabled, readSession } from '../lib/auth/guard';
 
 const [posts, photos] = await Promise.all([getPublishedPosts(), featuredImages()]);
+const author = adminEnabled() && !!readSession(Astro.request);
+if (adminEnabled()) Astro.response.headers.append('Vary', 'Cookie');
+if (author) Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 
 <Base>
-  <ArchiveWall posts={posts} />
+  <ArchiveWall posts={posts} author={author} />
 
   {(posts.length > 0 || photos.length > 0) && <div class="home-lower wrap" id="below-shelf" tabindex="-1">
     {posts.length > 0 && <section aria-labelledby="recent-title">

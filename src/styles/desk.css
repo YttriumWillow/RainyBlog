@@ -23,6 +23,48 @@ body.desk {
 .desk-tools { display: flex; gap: 1.25rem; margin-left: auto; align-items: center; white-space: nowrap; font-size: .875rem; }
 .desk-tools :is(button,a) { color: var(--ink-2); gap: .45rem; min-height: 2.35rem; }
 .desk-tools :is(button,a):hover { color: var(--accent-ink); }
+.desk-quick kbd {
+  padding: .1rem .28rem; border: 1px solid var(--rule); border-radius: 3px;
+  font: .7rem/1.2 var(--font-code);
+}
+.quick-find {
+  width: min(36rem, 94vw);
+  max-height: 78dvh;
+  padding: 0;
+  margin: min(12dvh, 7rem) auto 0;
+  background: var(--paper); color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  box-shadow: var(--shadow-crimson);
+}
+.quick-find::backdrop { background: rgb(16 15 12 / .45); }
+.quick-find[open] { display: flex; flex-direction: column; }
+.quick-find :is(.quick-field, .quick-note, a) {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+  padding-inline: clamp(.85rem, 3vw, 1.4rem);
+}
+.quick-field { flex: none; border-bottom: 1px solid var(--rule); }
+.quick-field input {
+  min-width: 0; flex: 1; height: 3.65rem; font: inherit; font-size: 1rem;
+  background: transparent; color: var(--ink); outline: none; border: 0;
+}
+.quick-field input::-webkit-search-cancel-button { display: none; }
+.quick-field:focus-within { border-color: var(--accent-ink); }
+.quick-field button { font: 1.55rem/1 var(--font-sans); min-width: 2rem; min-height: 2rem; }
+.quick-find [role=listbox] { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-block: .35rem; }
+.quick-find [role=listbox]:empty { padding: 0; }
+.quick-find a { min-height: 2.8rem; text-decoration: none; padding-block: .45rem; overflow-wrap: anywhere; }
+.quick-find a:is([aria-selected=true],:hover,:focus-visible) { color: var(--accent-ink); background: var(--accent-soft); }
+.quick-find small { flex: none; max-width: 35%; text-align: right; }
+.quick-find small, .quick-note { font-size: .78rem; color: var(--ink-2); }
+.quick-note { flex: none; padding-block: .7rem; border-top: 1px solid var(--rule); }
+@media (max-width: 55rem) {
+  .desk-quick kbd, .desk-quick span { display: none; }
+  .desk-quick { justify-content: center; min-width: 2rem; }
+}
+@media (max-width: 35rem) {
+  .quick-find { margin-top: max(1rem, env(safe-area-inset-top)); max-height: 60dvh; }
+  .quick-note span + span { display: none; }
+}
 .desk-tools .desk-write, .desk-cta {
   padding: .48rem 1.18rem; color: var(--on-crimson); background: var(--crimson);
   font-weight: 550; border-radius: .25rem; text-decoration: none; border: 1px solid var(--crimson);
@@ -113,6 +155,9 @@ body.desk {
   .desk .admin-nav { grid-template-columns: repeat(2, minmax(0,1fr)); font-size: .875rem; gap: .9rem; }
   .desk-group a { gap: .5rem; padding-inline: .5rem; }
   .desk .desk-heading { margin-bottom: 1rem; }
+}
+@media (max-width: 25rem) {
+  .desk .desk-tools .desk-visit { display: none; }
 }
 @media (max-width: 23rem) {
   .desk .desk-brand svg, .desk .desk-back .icon { display: none; }

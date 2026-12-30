@@ -1,6 +1,7 @@
 import type { GalleryItem } from './gallery';
 import { allUploads, updateGallery, uploadPhoto, type GallerySnapshot } from './image-client';
 import { adminThumbnail, thumbnailTile } from './photo-browser';
+import { moveGalleryItem } from './gallery-order';
 
 const payload = document.querySelector('[data-gallery]');
 if (payload) manage(JSON.parse(payload.textContent!));
@@ -21,6 +22,11 @@ function manage(initial: GallerySnapshot) {
   const state = get<HTMLSelectElement>('[data-ga-state]');
   const result = get('[data-ga-result]');
   const history: string[] = [];
+  const selection = new Set<string>();
+  const selectAll = get<HTMLInputElement>('[data-select-all]');
+  const bulkCategory = get<HTMLInputElement>('[data-bulk-category]');
+  const orderStatus = get('[data-order-status]');
+  let dragged: string | undefined;
   let { items, revision } = initial;
   let saved = JSON.stringify(items);
   let busy = false;
@@ -52,6 +58,24 @@ function manage(initial: GallerySnapshot) {
     button('upload').disabled = button('existing').disabled = busy;
     batchCategory.disabled = busy;
     list.inert = busy;
+    refreshSelection();
+  }
+  function visibleItems() {
+    return items.filter((_, i) => !(list.children[i] as HTMLElement | undefined)?.hidden);
+  }
+  function refreshSelection() {
+    const visible = visibleItems();
+    const existing = new Set(items.map(i => i.src));
+    for (const src of selection) if (!existing.has(src)) selection.delete(src);
+    const checked = visible.filter(i => selection.has(i.src)).length;
+    selectAll.checked = !!visible.length && checked === visible.length;
+    selectAll.indeterminate = checked > 0 && checked < visible.length;
+    selectAll.disabled = busy || !visible.length;
+    get('[data-selection-count]').textContent = `已选择 ${selection.size} 张${selection.size > checked ? ` · 筛选外 ${selection.size - checked} 张` : ''}`;
+    for (const name of ['clear-selection', 'apply-category', 'feature-on', 'feature-off']) {
+      button(name).disabled = busy || !selection.size;
+    }
+    bulkCategory.disabled = busy;
   }
   function remember() {
     history.push(JSON.stringify(items));
@@ -86,9 +110,19 @@ function manage(initial: GallerySnapshot) {
       input.onblur = () => {
         editing = false;
         if (field === 'category') refreshOptions();
+        if (query.value || category.value || state.value) filterRows();
       };
     }
     const toggle = block.querySelector<HTMLInputElement>('[data-featured]')!;
+    const selected = block.querySelector<HTMLInputElement>('[data-select]')!;
+    const name = item.title || `作品 ${index + 1}`;
+    selected.setAttribute('aria-label', `选择 ${name}`);
+    toggle.setAttribute('aria-label', `精选 ${name}`);
+    selected.checked = selection.has(item.src);
+    selected.onchange = () => {
+      if (selected.checked) selection.add(item.src); else selection.delete(item.src);
+      refreshSelection();
+    };
     toggle.checked = item.featured;
     toggle.onchange = () => {
       remember();
@@ -96,13 +130,52 @@ function manage(initial: GallerySnapshot) {
       refresh();
       if (state.value) filterRows();
     };
-    function move(to: number) {
-      change(() => { items.splice(index, 1); items.splice(to, 0, item); });
+    function move(to: number, source = item, focusHandle = false) {
+      const from = items.indexOf(source);
+      if (list.classList.contains('is-filtered') || !movePossible(from, to)) return;
+      change(() => { moveGalleryItem(items, from, to); });
+      orderStatus.textContent = `已移至第 ${to + 1} 位。`;
       list.children[to].scrollIntoView({ block: 'nearest' });
       const next = list.children[to];
-      const moved = next.querySelector<HTMLButtonElement>(to < index ? '[data-up]' : '[data-down]')!;
+      const moved = next.querySelector<HTMLButtonElement>(focusHandle ? '[data-drag]' : to < from ? '[data-up]' : '[data-down]')!;
       (moved.disabled ? next.querySelector<HTMLButtonElement>('button:enabled') : moved)?.focus({ preventScroll: true });
     }
+    function movePossible(from: number, to: number) {
+      return from >= 0 && to >= 0 && to < items.length && from !== to;
+    }
+    const handle = control('drag');
+    handle.title = '拖动排序，或使用上下方向键';
+    handle.setAttribute('aria-label', '排序柄，使用上下方向键移动');
+    handle.onkeydown = event => {
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      event.preventDefault();
+      move(items.indexOf(item) + (event.key === 'ArrowUp' ? -1 : 1), item, true);
+    };
+    handle.ondragstart = event => {
+      if (busy || list.classList.contains('is-filtered')) { event.preventDefault(); return; }
+      dragged = item.src;
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('application/x-gallery-index', String(index));
+      }
+      block.classList.add('is-dragging');
+    };
+    handle.ondragend = () => { dragged = undefined; clearDragMarks(); };
+    block.ondragover = event => {
+      if (!dragged || busy || list.classList.contains('is-filtered')) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      list.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
+      block.classList.add('is-drop-target');
+    };
+    block.ondrop = event => {
+      if (!dragged || busy || list.classList.contains('is-filtered')) return;
+      event.preventDefault();
+      const source = items.find(i => i.src === dragged);
+      dragged = undefined;
+      clearDragMarks();
+      if (source) move(items.indexOf(item), source);
+    };
     control('up').disabled = control('top').disabled = index === 0;
     control('down').disabled = index === items.length - 1;
     control('up').onclick = () => move(index - 1);
@@ -113,6 +186,9 @@ function manage(initial: GallerySnapshot) {
       say('已从画廊移出，原图和书封不变。可以撤销。');
     };
     return block;
+  }
+  function clearDragMarks() {
+    list.querySelectorAll('.is-dragging, .is-drop-target').forEach(el => el.classList.remove('is-dragging', 'is-drop-target'));
   }
   function filterRows() {
     const q = query.value.trim().toLowerCase();
@@ -128,14 +204,57 @@ function manage(initial: GallerySnapshot) {
       if (!block.hidden) shown++;
     });
     list.classList.toggle('is-filtered', filtering);
+    if (filtering) { dragged = undefined; clearDragMarks(); }
+    list.querySelectorAll<HTMLButtonElement>('[data-drag]').forEach(handle => {
+      handle.draggable = !filtering;
+      handle.disabled = filtering;
+    });
     result.hidden = !filtering && !!shown;
     result.textContent = filtering ? '找到 ' + shown + ' 张，重置筛选后可调整全局顺序。' : '还没有作品。上传图片或从媒体库选择即可加入画廊。';
+    refreshSelection();
   }
   function clearFilters() {
     query.value = state.value = category.value = '';
   }
   query.oninput = category.onchange = state.onchange = filterRows;
   button('ga-reset').onclick = () => { clearFilters(); filterRows(); };
+  selectAll.onchange = () => {
+    for (const item of visibleItems()) {
+      if (selectAll.checked) selection.add(item.src); else selection.delete(item.src);
+    }
+    syncSelectionRows();
+  };
+  function syncSelectionRows() {
+    list.querySelectorAll<HTMLInputElement>('[data-select]').forEach((input, index) => {
+      input.checked = selection.has(items[index].src);
+    });
+    refreshSelection();
+  }
+  button('clear-selection').onclick = () => { selection.clear(); syncSelectionRows(); };
+  function bulkUpdate(update: (item: GalleryItem) => boolean) {
+    const previous = JSON.stringify(items);
+    let changed = 0;
+    for (const item of items) if (selection.has(item.src) && update(item)) changed++;
+    if (changed) {
+      history.push(previous);
+      if (history.length > 40) history.shift();
+      render();
+      say(`已更新 ${changed} 张。保存后生效，可以撤销。`);
+    } else say('所选作品无需更改。');
+  }
+  button('apply-category').onclick = () => bulkUpdate(item => {
+    const value = bulkCategory.value.trim();
+    if ((item.category ?? '') === value) return false;
+    item.category = value;
+    return true;
+  });
+  for (const [name, featured] of [['feature-on', true], ['feature-off', false]] as const) {
+    button(name).onclick = () => bulkUpdate(item => {
+      if (item.featured === featured) return false;
+      item.featured = featured;
+      return true;
+    });
+  }
   function refreshOptions() {
     const values = new Set(items.map(i => i.category?.trim() || '').filter(Boolean));
     options.replaceChildren(...[...values].map(value => new Option(value, value)));

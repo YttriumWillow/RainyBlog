@@ -4,7 +4,8 @@ import {
 import { arrangeLibrary, fittingStyle, flatSpine, flatStyle, makeScene, type ShelfBay, type ShelfSource } from './library';
 import type { mountScene } from './scene3d';
 import { seriesPath } from '../series';
-import { followRules, pinBinding } from './binding';
+import { copyBinding, followRules, pinBinding } from './binding';
+import { bindingTransfer } from './binding-transfer';
 import { coverPicker } from './cover-picker';
 import { loadSpineFont } from './lettering';
 
@@ -94,6 +95,7 @@ function mountShelfAdmin(container: HTMLElement) {
     if (!next) return;
     to.push(snapshot());
     restore(next);
+    notify(from === undo ? '已撤销上一步。' : '已重做上一步。');
   }
 
   function moveCategory(direction: number) {
@@ -438,6 +440,17 @@ function mountShelfAdmin(container: HTMLElement) {
     change(() => { state.books = next; });
     notify('已为 ' + count + ' 本书预览自动装帧，可撤销。');
   };
+  const transfer = bindingTransfer(get<HTMLDialogElement>('[data-transfer]'), source.entries);
+  act('copy-style').disabled = source.entries.length < 2;
+  act('copy-style').onclick = () => {
+    const look = current.volumes.find(v => v.entry.id === active.id)!.visual;
+    transfer(active, look, state.books, (ids, size) => {
+      const next = copyBinding(state.books, active.id, look, ids, size);
+      if (!next.count) return notify('所选图书已使用这套装帧。');
+      change(() => { state.books = next.books; });
+      notify(`已套用到 ${next.count} 本书。可撤销，保存陈列后生效。`);
+    });
+  };
   act('book-reset').onclick = () => change(() => { delete state.books[active.id]; });
   act('prev').onclick = () => selectBay(current.index - 1);
   act('next').onclick = () => selectBay(current.index + 1);
@@ -519,7 +532,7 @@ function mountShelfAdmin(container: HTMLElement) {
   document.addEventListener('config-restored', () => { saved = JSON.stringify(state); });
   window.addEventListener('keydown', (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
-    if (covers.dialog.open) {
+    if (document.querySelector('dialog[open]')) {
       if (event.key.toLowerCase() === 's') event.preventDefault();
       return;
     }

@@ -16,9 +16,9 @@ import ShelfDecor from './ShelfDecor.astro';
 import FlatScenery from './FlatScenery.astro';
 import CoverPrint from './CoverPrint.astro';
 
-interface Props { posts: Post[] }
+interface Props { posts: Post[]; author?: boolean }
 
-const { posts } = Astro.props;
+const { posts, author } = Astro.props;
 const { source, config } = await loadLibrary(posts);
 const { bays, categories } = arrangeLibrary(source, config);
 const model = makeScene(bays);
@@ -145,6 +145,10 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
       <aside class="volume-hud" aria-label="文章详情" aria-live="polite" hidden>
         <div class="volume-tools">
           <span class="volume-index"><b></b> / {pad(posts.length)}</span>
+          {author && <>
+            <a data-edit-book data-astro-reload title="编辑文章">编辑</a>
+            <a data-bind-book data-astro-reload title="调整本书装帧">装帧</a>
+          </>}
           <button type="button" data-copy>复制定位链接</button>
           <button type="button" data-close aria-label="放回书架" title="放回书架 (Esc)">×</button>
         </div>

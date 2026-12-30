@@ -51,7 +51,7 @@ function references(post:Post) {
 }
 
 /** 只识别站内文章。不会访问文章里提供的网络地址。 */
-function internal(target:string, current:string, origin:string) {
+export function internalPostId(target:string, current:string, origin:string) {
   if (!target || target.startsWith('#') || target.startsWith('?')) return;
   try {
     const url=new URL(target,new URL('/posts/'+encodeURIComponent(current)+'/',origin));
@@ -72,7 +72,7 @@ export function graphOf(posts:Post[], origin=siteOrigin()) {
   }
   for (const post of posts) {
     for (const ref of references(post)) {
-      const id = ref.kind==='wiki' ? ref.target : internal(ref.target,post.id,origin);
+      const id = ref.kind==='wiki' ? ref.target : internalPostId(ref.target,post.id,origin);
       if (id===undefined) continue;
       const entry=ref.kind==='wiki' ? catalog.lookup(id) : catalog.byId(id);
       if (!entry) {

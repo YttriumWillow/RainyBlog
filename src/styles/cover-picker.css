@@ -71,7 +71,7 @@
 .cp-pictures .media-grid {
   padding: .95rem 0;
   height: clamp(10rem, 33svh, 20rem);
-  grid-template-columns: repeat(4, minmax(0,1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%,5.5rem),1fr));
   font-size: .84rem;
   color: var(--ink-2);
   flex: 1 0 auto;
@@ -98,3 +98,7 @@
   .cp-pictures .media-grid:not(:has(button)) { height: auto; min-height: 4.3rem; }
   .cp-manual > div { gap: .6rem; }
 }
+
+.cp-pictures .photo-controls { padding-inline: 0; }
+.cp-pictures .photo-pagination { padding-inline: 0; }
+.cp-pictures .media-grid { flex: none; }

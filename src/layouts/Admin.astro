@@ -6,6 +6,7 @@ import '../styles/desk.css';
 import { loadSiteConfig } from '../data/site';
 import Icon from '../components/Icon.astro';
 import AdminNav from '../components/AdminNav.astro';
+import QuickFind from '../components/QuickFind.astro';
 
 interface Props { title: string }
 const { title } = Astro.props;
@@ -48,6 +49,10 @@ const writing = Astro.url.pathname.startsWith('/admin/posts/');
         </a>
         <span class="desk-label">写作后台</span>
         <div class="desk-tools">
+          {!login && <button type="button" class="desk-quick" disabled data-quick-open aria-label="快速查找" title="快速查找 (Ctrl / ⌘ K)"
+            aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+            <Icon name="search" /><span>快速查找</span><kbd>Ctrl K</kbd>
+          </button>}
           <a class="desk-visit" href="/" target="_blank" rel="noopener" aria-label="查看站点（新窗口）" title="查看站点">
             <span>查看站点</span>
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7M20 4 10 14M10 5H4v15h15v-6"/></svg>
@@ -65,6 +70,7 @@ const writing = Astro.url.pathname.startsWith('/admin/posts/');
       {!login && <><AdminNav /><div class="desk-overlay" aria-hidden="true"></div></>}
       <main id="main" tabindex="-1"><slot /></main>
     </div>
+    {!login && <QuickFind />}
     <script is:inline>
       (() => {
         const theme = document.querySelector('.desk-theme');

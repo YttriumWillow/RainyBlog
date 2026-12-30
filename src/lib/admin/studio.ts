@@ -1,12 +1,12 @@
 import { previewFonts } from './preview-fonts';
 import { EditorState, EditorSelection, Prec } from '@codemirror/state';
 import { EditorView, keymap, drawSelection, highlightActiveLine, lineNumbers } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, isolateHistory, undo } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
 import { syntaxHighlighting, HighlightStyle, bracketMatching } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
-import { commands, countText, findTrigger, imageMarkdown, makeCommand, searchPosts, wikiLink, type PublishedPost, type StudioCommand } from './studio-logic';
+import { commands, countText, findTrigger, imageMarkdown, makeCommand, searchPosts, templateInsertion, wikiLink, writingTemplates, type PublishedPost, type StudioCommand, type WritingTemplate } from './studio-logic';
 
 const studioHighlight = HighlightStyle.define([
   { tag: [tags.heading, tags.strong], color: 'var(--accent-ink)', fontWeight: 'bold' },
@@ -25,6 +25,9 @@ function mountStudio(root: HTMLElement) {
   const menu = root.querySelector<HTMLElement>('[data-studio-menu]')!;
   const upload = root.querySelector<HTMLInputElement>('[data-upload]')!;
   const count = root.querySelector<HTMLElement>('[data-studio-count]')!;
+  const templates = root.querySelector<HTMLDetailsElement>('[data-studio-templates]')!;
+  const undoTemplate = root.querySelector<HTMLButtonElement>('[data-studio-template-undo]')!;
+  const templateStatus = root.querySelector<HTMLElement>('[data-studio-template-status]')!;
   let mode = 'source', previewTimer = 0, request: AbortController | undefined;
   let posts: PublishedPost[] | undefined, loadingPosts = false;
   let composing = false, writing = false, syncing = false, focusMode = false, typewriter = false;
@@ -209,6 +212,7 @@ function mountStudio(root: HTMLElement) {
       }),
       EditorView.updateListener.of(update => {
         if (update.docChanged) {
+          undoTemplate.hidden = true;
           for (const anchor of uploadAnchors) anchor.pos = update.changes.mapPos(anchor.pos, 1);
         }
         if (update.docChanged && !writing) {
@@ -237,6 +241,50 @@ function mountStudio(root: HTMLElement) {
   body.addEventListener('rainy:insert', event => {
     const text = (event as CustomEvent<unknown>).detail;
     if (typeof text === 'string') insert(text);
+  });
+  body.addEventListener('rainy:line', event => {
+    event.preventDefault();
+    if (mode === 'preview') root.querySelector<HTMLButtonElement>('[data-studio-mode="source"]')!.click();
+    const line = Math.min(Math.max(Number((event as CustomEvent).detail) || 1, 1), view.state.doc.lines);
+    view.dispatch({ selection: { anchor: view.state.doc.line(line).from }, scrollIntoView: true });
+    view.focus();
+  });
+  templates.querySelectorAll<HTMLButtonElement>('[data-studio-template]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (composing) return;
+      const key = button.dataset.studioTemplate as WritingTemplate;
+      const end = view.state.doc.length;
+      const insertion = templateInsertion(view.state.sliceDoc(Math.max(0, end - 2)), key);
+      if (mode === 'preview') root.querySelector<HTMLButtonElement>('[data-studio-mode="source"]')!.click();
+      templates.open = false;
+      view.dispatch({
+        changes: { from: end, insert: insertion.text },
+        selection: { anchor: end + insertion.cursor },
+        annotations: isolateHistory.of('full'),
+        scrollIntoView: true,
+      });
+      undoTemplate.hidden = false;
+      templateStatus.textContent = '已插入' + writingTemplates[key].label + '模板。';
+      view.focus();
+    });
+  });
+  undoTemplate.addEventListener('click', () => {
+    if (undoTemplate.hidden || !undo(view)) return;
+    templateStatus.textContent = '已撤回模板。';
+    if (mode === 'preview') root.querySelector<HTMLButtonElement>('[data-studio-mode="source"]')!.click();
+    view.focus();
+  });
+  // 摘要失焦到模板按钮之间，浏览器可能短暂把焦点交回 body。等新的点击或焦点目标确定后再关闭。
+  const closeOutside = (event: Event) => {
+    if (templates.open && event.target instanceof Node && !templates.contains(event.target)) templates.open = false;
+  };
+  document.addEventListener('focusin', closeOutside);
+  document.addEventListener('pointerdown', closeOutside);
+  templates.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !templates.open) return;
+    event.preventDefault();
+    templates.open = false;
+    templates.querySelector('summary')?.focus();
   });
   root.querySelectorAll<HTMLButtonElement>('[data-studio-command]').forEach(button =>
     button.addEventListener('click', () => command(button.dataset.studioCommand as StudioCommand)));

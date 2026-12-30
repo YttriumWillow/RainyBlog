@@ -47,6 +47,21 @@ const gallery = await readGallery();
         <button type="button" data-ga-reset>重置</button>
       </div>
       <p class="ga-help" role="status" data-ga-result hidden></p>
+      <section class="ga-bulk" aria-label="批量管理">
+        <div class="ga-bulk-selection">
+          <label><input type="checkbox" data-select-all /> 全选当前筛选</label>
+          <span role="status" data-selection-count>已选择 0 张</span>
+          <button type="button" data-clear-selection disabled>清选</button>
+        </div>
+        <div class="ga-bulk-actions">
+          <label>批量分类 <input data-bulk-category list="gallery-categories" maxlength="30" placeholder="留空为未分类" /></label>
+          <button type="button" data-apply-category disabled>应用分类</button>
+          <button type="button" data-feature-on disabled>设为精选</button>
+          <button type="button" data-feature-off disabled>取消精选</button>
+        </div>
+      </section>
+      <p class="ga-help">拖动排序柄可调整顺序，也可使用前移、后移和置顶按钮。筛选期间请先重置筛选再排序。</p>
+      <span class="ga-sr" role="status" aria-live="polite" data-order-status></span>
       <div class="ga-list" data-images></div>
       <template data-row>
         <article class="ga-image">
@@ -60,8 +75,10 @@ const gallery = await readGallery();
             <label><span>说明</span><textarea rows="2" maxlength="500" placeholder="简短描述画面，也会用作图片替代文字" data-caption></textarea></label>
           </div>
           <div class="ga-controls">
+            <label><input type="checkbox" data-select /> 选择</label>
             <label><input type="checkbox" data-featured /> 精选</label>
-            <div>
+            <div class="ga-order-controls">
+              <button type="button" data-drag draggable="true" title="拖动排序" aria-label="拖动排序">⠿</button>
               <button type="button" data-up aria-label="前移" title="前移"><Icon name="chevron-up" /></button>
               <button type="button" data-down aria-label="后移" title="后移"><Icon name="chevron-down" /></button>
               <button type="button" data-top>置顶</button>

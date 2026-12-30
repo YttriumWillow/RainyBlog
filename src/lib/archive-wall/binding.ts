@@ -43,6 +43,25 @@ export function pinBinding(visual: ResolvedBookVisual): NonNullable<ShelfBookCon
   return { heightPct, widthUnits, tone, trim, cover };
 }
 
+/** 复制档位而非布局时计算的像素值，单册封面、姿态和锁定状态不变。 */
+export function copyBinding(
+  books: Record<string, ShelfBookConfig>, source: string,
+  look: Pick<ResolvedBookVisual, 'tone' | 'trim' | 'heightKind' | 'widthKind'>,
+  targets: Iterable<string>, includeSize: boolean,
+) {
+  const next = { ...books };
+  const style = { tone: look.tone, trim: look.trim, ...(includeSize ? { height: look.heightKind, width: look.widthKind } : {}) };
+  let count = 0;
+  for (const id of new Set(targets)) {
+    if (id === source || !id || Object.hasOwn(Object.prototype, id)) continue;
+    const book = next[id];
+    if (book?.locked || Object.entries(style).every(([key, value]) => book?.[key as keyof ShelfBookConfig] === value)) continue;
+    next[id] = { ...book, ...style };
+    count++;
+  }
+  return { books: next, count };
+}
+
 /** 批量回归规则时，保留单本的封面、摆放和全部锁定项。 */
 export function followRules(books: Record<string, ShelfBookConfig>, ids: string[]) {
   const next = { ...books };

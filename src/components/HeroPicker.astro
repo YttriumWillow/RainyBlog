@@ -9,7 +9,7 @@ const { hero, focus } = Astro.props;
   <div class="hero-line">
     <label for="post-hero">文章头图 <small>可选</small></label>
     <div class="hero-tools" data-hero-tools hidden>
-      <button type="button" data-hero-open aria-haspopup="dialog">从画廊选择</button>
+      <button type="button" data-hero-open aria-haspopup="dialog">选择图片</button>
       <button type="button" data-hero-upload>上传头图</button>
       <input type="file" data-hero-file accept={IMAGE_ACCEPT} hidden />
       <button type="button" data-hero-clear hidden>移除</button>

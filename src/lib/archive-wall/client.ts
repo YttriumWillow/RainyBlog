@@ -45,6 +45,8 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   const info = get('.volume-info');
   const counter = get('.volume-index b');
   const copy = get('[data-copy]');
+  const editLink = root.querySelector<HTMLAnchorElement>('[data-edit-book]');
+  const bindLink = root.querySelector<HTMLAnchorElement>('[data-bind-book]');
   const tip = get('.shelf-hover');
   const finder = get<HTMLFormElement>('.shelf-search');
   const input = get<HTMLInputElement>('.shelf-search input');
@@ -277,6 +279,11 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     selected = book;
     selected.setAttribute('aria-expanded', 'true');
     info.replaceChildren(book.querySelector('template')!.content.cloneNode(true));
+    if (editLink && bindLink) {
+      const id = encodeURIComponent(book.dataset.book!);
+      editLink.href = `/admin/posts/${id}/`;
+      bindLink.href = `/shelf-admin/?book=${id}`;
+    }
     log.visit(book.dataset.book!);
     updateReading();
     const hero = info.querySelector<HTMLImageElement>('.volume-hero');

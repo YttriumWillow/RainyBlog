@@ -6,10 +6,14 @@
 import '../../styles/autosave.css';
 import { formatTime } from './timeline';
 import { FIELD_NAMES, listRecords, recordKey, removeRecord, saveRecord, type RecoveryFields, type RecoveryRecord } from './autosave';
+import { mountPublishCheck } from './publish-check-ui';
+import { mountTagSuggestions } from './tag-suggestions';
 
 const form = document.querySelector<HTMLFormElement>('[data-post-form]');
 
 if (form) {
+  mountPublishCheck(form);
+  mountTagSuggestions(form.querySelector<HTMLElement>('[data-tag-suggest]')!);
   const upload = form.querySelector<HTMLInputElement>('[data-upload]')!;
   const dirtyBadge = form.querySelector<HTMLElement>('[data-dirty-badge]');
 

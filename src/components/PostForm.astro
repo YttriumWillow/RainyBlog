@@ -29,10 +29,12 @@ const account = readSession(Astro.request)?.sub ?? '';
 const recoveryKey = digest(JSON.stringify([Astro.url.host, account, postId ?? null]));
 const categories = [...new Set(posts.map(p => p.data.category).filter(Boolean))].sort((a,b) => a.localeCompare(b,'zh-CN'));
 const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is string => Boolean(s)))].sort((a,b) => a.localeCompare(b,'zh-CN'));
+const tagNames = [...new Set(posts.flatMap(post => post.data.tags).map(name => name.trim()).filter(Boolean))]
+  .sort((a, b) => a.localeCompare(b, 'zh-CN'));
 ---
 
 {/* 没有 JS 也能用：这就是一个普通的表单，POST 到自己 */}
-<form class="admin-form" method="post" action={action} data-post-form data-revision={revision} data-recovery-key={recoveryKey}
+<form class="admin-form" method="post" action={action} data-post-form data-revision={revision} data-recovery-key={recoveryKey} data-post-id={postId}
   data-conflict-source={Astro.props.conflictSource ? JSON.stringify(Astro.props.conflictSource) : undefined}>
   <input type="hidden" name="revision" value={revision} />
   {conflict && <label class="admin-check admin-error">
@@ -75,10 +77,11 @@ const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is s
             </datalist>
             <small>可新建分类，发布后自动分格。</small>
           </label>
-          <label class="admin-field">
-            <span>标签</span>
-            <input type="text" name="tags" value={values.tags} placeholder="用逗号分隔" />
-          </label>
+          <div class="admin-field write-tags" data-tag-suggest data-tags={JSON.stringify(tagNames)}>
+            <label for="write-tags">标签</label>
+            <input id="write-tags" type="text" name="tags" value={values.tags} placeholder="用逗号分隔" />
+            <ul id="write-tag-suggestions" data-tag-options class="write-tag-options" role="listbox" aria-label="已有标签" hidden></ul>
+          </div>
           <label class="admin-field">
             <span>日期</span>
             <input type="date" name="date" value={values.date} required />
@@ -143,10 +146,22 @@ const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is s
     <PhotoBrowser />
     <footer><span>选中图片即可插入光标处。</span><a href="/admin/media/" target="_blank" rel="noopener">管理媒体库 ↗</a></footer>
   </dialog>
+  <dialog class="media-dialog write-check" data-publish-review aria-labelledby="write-check-title">
+    <header><h2 id="write-check-title">发布前检查</h2></header>
+    <div class="write-check-content">
+      <p data-publish-status role="status"></p>
+      <ul class="write-check-issues" data-publish-issues></ul>
+    </div>
+    <footer>
+      <button type="button" class="admin-secondary" data-publish-close autofocus>返回编辑</button>
+      <button type="button" class="admin-primary" data-publish-proceed hidden>继续发布</button>
+    </footer>
+  </dialog>
 
   <div class="admin-actions write-actions">
     <a href="#write-options" class="write-options-link">文章选项</a>
     <a href={catalogUrl(catalogQuery(Astro.url.searchParams))} class="write-cancel">取消</a>
+    <button type="button" class="admin-secondary" data-publish-check aria-haspopup="dialog" hidden>发布前检查</button>
     <button type="submit" name="publishMode" value="draft" class="admin-secondary" data-save-draft>
       存为草稿
     </button>
@@ -174,7 +189,7 @@ const seriesNames = [...new Set(posts.map(p => p.data.series).filter((s): s is s
   });
   editor.querySelector('[data-studio-media]')?.addEventListener('click', () => {
     library.showModal();
-    void browser.show('uploads');
+    void browser.show();
   });
   library.querySelector('[data-library-close]')?.addEventListener('click', () => library.close());
   editor.querySelector('.write-options-link')?.addEventListener('click', () => {

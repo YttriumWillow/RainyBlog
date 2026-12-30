@@ -59,7 +59,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const mutation = !['GET','HEAD','OPTIONS'].includes(request.method) && (isApi || isPage)
-    && !['/api/admin/logout/', '/api/admin/preview/'].includes(path);
+    && !['/api/admin/logout/', '/api/admin/preview/', '/api/admin/publish-check/'].includes(path);
   let response: Response;
   try {
     response = mutation ? await withContentLock(contentRoot(), () => next()) : await next();

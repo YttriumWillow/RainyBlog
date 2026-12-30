@@ -1,0 +1,14 @@
+<dialog data-quick-find class="quick-find" aria-label="快速查找">
+  <div class="quick-field">
+    <input type="search" role="combobox" aria-label="查找文章和后台入口" placeholder="文章、标签、后台入口…"
+      aria-controls="quick-options" aria-expanded="true" aria-autocomplete="list" autocomplete="off" maxlength="160" autofocus />
+    <button type="button" data-quick-close aria-label="关闭快速查找">×</button>
+  </div>
+  <div id="quick-options" role="listbox" aria-label="匹配结果"></div>
+  <div class="quick-note"><span role="status"></span><span>↑ ↓ 选择　Enter 打开　Esc 关闭</span></div>
+</dialog>
+<script>
+  import { mountQuickFind } from '../lib/admin/quick-find-ui';
+  const dialog = document.querySelector<HTMLDialogElement>('[data-quick-find]');
+  if (dialog) mountQuickFind(dialog);
+</script>

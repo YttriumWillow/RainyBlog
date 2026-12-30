@@ -1,5 +1,6 @@
 ---
 import '../styles/studio.css';
+import { writingTemplates } from '../lib/admin/studio-logic';
 interface Props { body: string }
 const { body } = Astro.props;
 ---
@@ -20,6 +21,15 @@ const { body } = Astro.props;
       <button type="button" data-studio-command="todo">待办</button>
     </div>
     <div class="studio-group">
+      <details class="write-templates" data-studio-templates>
+        <summary>写作模板</summary>
+        <div class="write-template-options">
+          <p>模板追加到正文末尾。</p>
+          {Object.entries(writingTemplates).map(([key, template]) =>
+            <button type="button" data-studio-template={key}>{template.label}</button>)}
+        </div>
+      </details>
+      <button type="button" data-studio-template-undo hidden>撤回模板</button>
       <button type="button" data-studio-upload>插入图片</button>
       <input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" data-upload hidden />
       <button type="button" data-studio-media>媒体库</button>
@@ -41,6 +51,7 @@ const { body } = Astro.props;
     </div>
     <div class="admin-preview prose" data-preview-box hidden></div>
   </div>
+  <span class="desk-sr" data-studio-template-status role="status"></span>
   <span class="admin-status" data-form-status role="status" aria-live="polite"></span>
 </section>
 <script>
