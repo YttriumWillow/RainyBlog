@@ -53,6 +53,7 @@ const reading = !noindex && /^\/(?:gallery\/|archive\/|about\/|p\/.+|posts\/.+)?
     {hero && <meta property="og:image" content={new URL(hero, base)} />}
     <meta name="twitter:card" content={hero ? 'summary_large_image' : 'summary'} />
     <meta name="generator" content={Astro.generator} />
+    <slot name="head" />
     {reading && <ClientRouter fallback="swap" />}
     <script is:inline>
       (() => {

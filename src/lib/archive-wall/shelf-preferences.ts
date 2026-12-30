@@ -1,13 +1,13 @@
 import type { ReadingMark } from '../reading-log';
 
 export type StartAt = 'first' | 'bay' | 'book';
-export interface ShelfPrefs { start: StartAt; sound: boolean }
+export interface ShelfPrefs { start: StartAt; sound: boolean; lowPower: boolean }
 const key = 'rainy:shelf-preferences:v1';
 export function parsePrefs(raw: string | null): ShelfPrefs {
   try {
-    const { start, sound } = JSON.parse(raw || '{}');
-    return { start: start === 'bay' || start === 'book' ? start : 'first', sound: sound === true };
-  } catch { return { start: 'first', sound: false }; }
+    const { start, sound, lowPower } = JSON.parse(raw || '{}');
+    return { start: start === 'bay' || start === 'book' ? start : 'first', sound: sound === true, lowPower: lowPower === true };
+  } catch { return { start: 'first', sound: false, lowPower: false }; }
 }
 export function recentBook(marks: ReadonlyMap<string,ReadingMark>, unfinished = false) {
   let latest = -1, id: string | undefined;
@@ -18,11 +18,12 @@ export function recentBook(marks: ReadonlyMap<string,ReadingMark>, unfinished = 
   return id;
 }
 
-export function shelfPreferences(root: HTMLElement, signal: AbortSignal) {
+export function shelfPreferences(root: HTMLElement, signal: AbortSignal, onQuality: (lowPower: boolean) => void) {
   let prefs = parsePrefs(null);
   try { prefs = parsePrefs(localStorage.getItem(key)); } catch { /* 禁用存储时仅本页生效。 */ }
   const panel = root.querySelector<HTMLDialogElement>('[data-shelf-prefs]')!;
   const sound = panel.querySelector<HTMLInputElement>('[data-paper-sound]')!;
+  const power = panel.querySelector<HTMLInputElement>('[data-low-power]')!;
   const note = panel.querySelector<HTMLElement>('[role=status]')!;
   const radios = [...panel.querySelectorAll<HTMLInputElement>('[name=shelf-start]')];
   const open = root.querySelector<HTMLButtonElement>('[data-show-prefs]')!;
@@ -30,6 +31,7 @@ export function shelfPreferences(root: HTMLElement, signal: AbortSignal) {
   const apply = () => {
     for (const input of radios) input.checked = input.value === prefs.start;
     sound.checked = prefs.sound;
+    power.checked = prefs.lowPower;
   };
   apply();
   let audio: AudioContext | undefined;
@@ -70,7 +72,9 @@ export function shelfPreferences(root: HTMLElement, signal: AbortSignal) {
   panel.onchange = () => {
     const start = radios.find(r => r.checked)?.value as StartAt;
     const enable = !prefs.sound && sound.checked;
-    prefs = { start, sound: sound.checked };
+    const changed = power.checked !== prefs.lowPower;
+    prefs = { start, sound: sound.checked, lowPower: power.checked };
+    if (changed) onQuality(prefs.lowPower);
     try {
       localStorage.setItem(key, JSON.stringify(prefs));
       note.textContent = '已保存到本机';
@@ -81,6 +85,7 @@ export function shelfPreferences(root: HTMLElement, signal: AbortSignal) {
   window.addEventListener('storage', e => {
     if (e.key !== null && e.key !== key) return;
     prefs = parsePrefs(e.newValue);
+    onQuality(prefs.lowPower);
     if (!prefs.sound) stop();
     apply();
   }, { signal });
@@ -88,5 +93,5 @@ export function shelfPreferences(root: HTMLElement, signal: AbortSignal) {
     if (panel.open) panel.close();
     stop();
   });
-  return { start: prefs.start, rustle };
+  return { get start() { return prefs.start; }, get lowPower() { return prefs.lowPower; }, rustle };
 }

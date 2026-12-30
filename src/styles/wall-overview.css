@@ -156,7 +156,9 @@ html:has(.wall-overview[open]) { overflow: hidden; }
 [data-shelf-prefs]::backdrop { background: #1816116b; }
 [data-shelf-prefs] h3 { margin: 0 0 1rem; font: 600 1.4rem/1.5 var(--font-serif); }
 [data-shelf-prefs] fieldset { padding: .5rem 0 .7rem; margin: 0 0 .6rem; border: 0; border-bottom: 1px solid var(--rule); }
-[data-shelf-prefs] :is(legend,footer) { color: var(--ink-2); font-size: .82rem; }
+[data-shelf-prefs] :is(legend,footer,small) { color: var(--ink-2); font-size: .82rem; }
+[data-shelf-prefs] small { display: block; margin-left: 1.65rem; }
+[data-wall-more] { color: var(--accent-ink); }
 [data-shelf-prefs] label { display: flex; align-items: center; gap: .65rem; min-height: 2.65rem; cursor: pointer; }
 [data-shelf-prefs] input { margin: 0; accent-color: var(--accent); appearance: auto; width: 1rem; height: 1rem; }
 [data-shelf-prefs] footer { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; }

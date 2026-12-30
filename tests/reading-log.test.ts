@@ -46,9 +46,11 @@ describe('本机阅读书签', () => {
   });
   it('未选择或偏好损坏时从第一格开始，纸张声默认关闭', () => {
     for (const raw of [null, '[', 'null', '{"start":"invalid","sound":"false"}']) {
-      expect(parsePrefs(raw)).toEqual({ start: 'first', sound: false });
+      expect(parsePrefs(raw)).toEqual({ start: 'first', sound: false, lowPower: false });
     }
-    expect(parsePrefs('{"start":"bay","sound":true}')).toEqual({ start:'bay', sound:true });
+    expect(parsePrefs('{"start":"bay","sound":true}')).toEqual({ start:'bay', sound:true, lowPower:false });
+    expect(parsePrefs('{"lowPower":true}').lowPower).toBe(true);
+    expect(parsePrefs('{"lowPower":"false"}').lowPower).toBe(false);
     expect(parsePrefs('{"start":"book"}').start).toBe('book');
   });
   it('仅返回当前书架里的进度，支持中文、保留字和旧文章 ID', () => {

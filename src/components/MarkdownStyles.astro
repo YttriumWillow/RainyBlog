@@ -1,0 +1,9 @@
+---
+import { markdownFeatures } from '../lib/markdown-features';
+import { markdownStyles } from '../lib/markdown-assets';
+
+interface Props { html: string }
+const { math, code } = markdownFeatures(Astro.props.html);
+---
+{math && <link rel="stylesheet" href={markdownStyles.math} data-markdown-style="math" />}
+{code && <link rel="stylesheet" href={markdownStyles.code} data-markdown-style="code" />}

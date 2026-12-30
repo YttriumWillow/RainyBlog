@@ -3,7 +3,7 @@ import { position } from './path';
 
 type Book = HTMLAnchorElement;
 // 只在当前标签页的站内切页期间保留筛选。关闭页面不会把查询词写进浏览器存储。
-let lastSelection: { query: string; category: string; state: string; bay: number; shelf: number; list: number } | undefined;
+let lastSelection: { query: string; category: string; state: string; bay: number; shelf: number; list: number; shown: number } | undefined;
 interface OverviewOptions {
   root: HTMLElement;
   signal: AbortSignal;
@@ -36,7 +36,7 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
   function remember() {
     lastSelection = {
       query: query.value, category: category.value, state,
-      bay: current(), shelf: paper.scrollTop, list: list.scrollTop,
+      bay: current(), shelf: paper.scrollTop, list: list.scrollTop, shown,
     };
   }
 
@@ -45,6 +45,14 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
     dialog.close();
     go(index, book);
   }
+
+  type Item = {
+    id: string; index: number; book: Book; text: string; match: boolean; mini?: Book;
+  };
+  const lazy = bays.length > 16 && 'IntersectionObserver' in window;
+  const batch = 64;
+  let shown = 0;
+  let filtered = false;
 
   function createCell(bay: HTMLElement, index: number) {
     const cell = document.createElement('section');
@@ -63,40 +71,77 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
     name.textContent = category + (Number(parts) > 1 ? ` · ${part}/${parts}` : '');
     const count = document.createElement('small');
     caption.append(number, name, count);
-    // 首次展开才生成缩略陈列。只留书脊、书立和摆件，不加载第二份封面或头图。
-    const shelf = bay.querySelector<HTMLElement>('.flat-shelf')!.cloneNode(true) as HTMLElement;
-    const books = Array.from(bay.querySelectorAll<Book>('[data-book]'));
-    const items = Array.from(shelf.querySelectorAll<Book>('[data-book]'), (mini, i) => {
-      const book = books[i];
-      const id = book.dataset.book!;
-      const text = [book.title, book.dataset.keywords].join(' ').toLowerCase();
-      mini.querySelector('template')?.remove();
-      mini.removeAttribute('aria-expanded');
-      mini.removeAttribute('data-book');
-      mini.removeAttribute('data-keywords');
-      mini.classList.remove('shelf-book');
-      mini.tabIndex = 0;
-      mini.dataset.wallBook = id;
-      mini.onclick = event => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        event.stopPropagation();
-        jump(index, book);
-      };
-      return { id, index, mini, book, text };
-    });
+    // 保留原来的宽高比。即使格内的书脊还未生成，也能直接定位到任意一格。
+    const source = bay.querySelector<HTMLElement>('.flat-shelf')!;
+    const shelf = source.cloneNode(false) as HTMLElement;
+    const items: Item[] = Array.from(source.querySelectorAll<Book>('[data-book]'), book => ({
+      book, index, id: book.dataset.book!, match: true,
+      text: [book.title, book.dataset.keywords].join(' ').toLowerCase(),
+    }));
+    cell.addEventListener('focusin', () => fill(index));
     cell.onclick = e => {
       if (!(e.target as Element).closest('[data-wall-book]')) jump(index);
     };
     cell.append(caption, shelf);
     tier.append(cell);
-    return { index, cell, caption, category, count, items };
+    return { index, cell, caption, category, count, items, source, shelf };
   }
 
   type Cell = ReturnType<typeof createCell>;
   const cells: Cell[] = [];
-  let hits: Cell['items'] = [];
+  let hits: Item[] = [];
+  function syncMini({ mini, book, match }: Item) {
+    if (!mini) return;
+    mini.classList.remove('pointed');
+    if (mini.dataset.readState !== book.dataset.readState || mini.ariaLabel !== book.ariaLabel) {
+      mini.dataset.readState = book.dataset.readState;
+      mini.href = book.href;
+      mini.ariaLabel = book.ariaLabel ?? book.title;
+    }
+    mini.toggleAttribute('data-saved', book.hasAttribute('data-saved'));
+    mini.toggleAttribute('data-revised', book.hasAttribute('data-revised'));
+    mini.toggleAttribute('data-hit', match && filtered);
+    if (match !== (mini.tabIndex === 0)) mini.tabIndex = match ? 0 : -1;
+  }
+  function fill(index: number) {
+    const { shelf, source, items } = cells[index];
+    if (shelf.childElementCount) return;
+    const body = document.createDocumentFragment();
+    for (const child of source.children) body.append(child.cloneNode(true));
+    body.querySelectorAll<Book>('[data-book]').forEach((mini, i) => {
+      const item = items[i];
+      item.mini = mini;
+      mini.removeAttribute('aria-expanded');
+      mini.removeAttribute('data-book');
+      mini.removeAttribute('data-keywords');
+      mini.classList.remove('shelf-book');
+      mini.dataset.wallBook = item.id;
+      mini.onclick = event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        jump(index, item.book);
+      };
+      syncMini(item);
+    });
+    shelf.append(body);
+  }
+  const observer = lazy ? new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      const i = Number(target.firstElementChild!.getAttribute('data-wall-bay'));
+      if (isIntersecting && dialog.open) fill(i);
+      else {
+        const { shelf, items } = cells[i];
+        if (!shelf.childElementCount || shelf.contains(document.activeElement)) continue;
+        shelf.replaceChildren();
+        for (const item of items) item.mini = undefined;
+      }
+    }
+  }, { root: paper, rootMargin: '260px 0px' }) : undefined;
+  signal.addEventListener('abort', () => observer?.disconnect());
+
   function reveal(index: number) {
+    fill(index);
     const cell = cells[index].cell;
     const { top, bottom } = cell.getBoundingClientRect();
     const bounds = paper.getBoundingClientRect();
@@ -108,6 +153,7 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
     const marks = records();
     const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const active = !!(terms.length || state !== 'all' || category.value);
+    filtered = active;
     reset.hidden = !active;
     grid.toggleAttribute('data-filtered', active);
     hits = [];
@@ -116,23 +162,14 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
       if (index === current()) caption.setAttribute('aria-current', 'location');
       else caption.removeAttribute('aria-current');
       for (const item of items) {
-        const { id, mini, book, text } = item;
+        const { id, book, text } = item;
         const mark = marks.get(id);
         const value = readState(mark);
-        mini.classList.remove('pointed');
-        if (mini.dataset.readState !== value || mini.ariaLabel !== book.ariaLabel) {
-          mini.dataset.readState = value;
-          mini.href = book.href;
-          mini.ariaLabel = book.ariaLabel ?? book.title;
-        }
-        const saved = book.hasAttribute('data-saved');
-        mini.toggleAttribute('data-saved', saved);
-        mini.toggleAttribute('data-revised', book.hasAttribute('data-revised'));
         const match = (!category.value || category.value === name) &&
-          (state === 'all' || (state === 'saved' ? saved : state === 'recent' ? !!mark : state === value)) &&
+          (state === 'all' || (state === 'saved' ? book.hasAttribute('data-saved') : state === 'recent' ? !!mark : state === value)) &&
           terms.every(term => text.includes(term));
-        mini.toggleAttribute('data-hit', match && active);
-        if (match !== (mini.tabIndex === 0)) mini.tabIndex = match ? 0 : -1;
+        item.match = match;
+        syncMini(item);
         if (match) { hits.push(item); n++; }
       }
       const captionText = active && n !== items.length ? `${n}/${items.length} 册` : `${n} 册`;
@@ -160,7 +197,25 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
       all.onclick = () => reset.click();
       list.append(all);
     }
-    for (const { book, mini, id, index } of hits) {
+    const restore = !dialog.open && lastSelection && (active || lastSelection.bay === current());
+    const count = locate ? batch : Math.max(batch, restore ? lastSelection!.shown : dialog.open ? shown : 0);
+    shown = 0;
+    appendList(count);
+    if (locate) {
+      list.scrollTop = 0;
+      reveal(active && hits.length ? hits[0].index : current());
+    }
+  }
+
+  function appendList(limit: number) {
+    if (shown >= hits.length) return;
+    const marks = records();
+    const fragment = document.createDocumentFragment();
+    list.querySelector('[data-wall-more]')?.remove();
+    const end = Math.min(hits.length, shown + limit);
+    for (; shown < end; shown++) {
+      const item = hits[shown];
+      const { book, id, index } = item;
       const btn = document.createElement('button');
       btn.type = 'button';
       const num = document.createElement('small');
@@ -176,17 +231,30 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
       }
       btn.onclick = () => jump(index, book);
       btn.onfocus = btn.onmouseenter = () => {
-        mini.classList.add('pointed');
         if (document.activeElement === btn) reveal(index);
+        item.mini?.classList.add('pointed');
       };
-      btn.onblur = btn.onmouseleave = () => mini.classList.remove('pointed');
-      list.append(btn);
+      btn.onblur = btn.onmouseleave = () => item.mini?.classList.remove('pointed');
+      fragment.append(btn);
     }
-    if (locate) {
-      list.scrollTop = 0;
-      reveal(active && hits.length ? hits[0].index : current());
+    if (shown < hits.length) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.dataset.wallMore = '';
+      more.textContent = '继续显示 · 还剩 ' + (hits.length - shown) + ' 本';
+      more.onclick = () => {
+        const next = shown;
+        appendList(batch);
+        (list.children[next] as HTMLElement)?.focus();
+      };
+      fragment.append(more);
     }
+    list.append(fragment);
   }
+  list.addEventListener('scroll', () => {
+    if (!dialog.open || document.activeElement?.hasAttribute('data-wall-more')) return;
+    if (list.clientHeight && list.scrollTop + list.clientHeight >= list.scrollHeight - 100) appendList(batch);
+  }, { passive: true, signal });
   function resetFilters() {
     state = 'all';
     query.value = category.value = '';
@@ -196,6 +264,10 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
     if (!cells.length) {
       grid.style.setProperty('--tiers', String(Math.min(3, Math.ceil(bays.length / 2))));
       cells.push(...bays.map(createCell));
+      for (const { index, cell } of cells) {
+        if (observer) observer.observe(cell);
+        else fill(index);
+      }
     }
     if (lastSelection) {
       state = lastSelection.state;

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Group } from 'three';
+import { Drawing, SceneArt } from '../src/lib/archive-wall/geometry';
 import { loadSpineFont } from '../src/lib/archive-wall/lettering';
-import { prefersDepth, sceneCache } from '../src/lib/archive-wall/startup';
+import { prefersDepth, sceneCache, scenePixelRatio } from '../src/lib/archive-wall/startup';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -8,6 +10,72 @@ afterEach(() => {
 });
 
 describe('书架首屏', () => {
+  it('同一场景复用两张阴影，移除单本书不影响其余书的透明度和贴图', () => {
+    const gradient = () => ({ addColorStop: vi.fn() });
+    const ctx = { scale: vi.fn(), createRadialGradient: gradient, createLinearGradient: gradient, setTransform: vi.fn(), fillRect: vi.fn() };
+    const createElement = vi.fn(() => ({ getContext: () => ctx }));
+    vi.stubGlobal('document', { createElement });
+    const pool = new SceneArt();
+    const first = pool.take(), second = pool.take();
+    const a = first.wash(120, 80, [0, 0, 0], true).material;
+    const b = second.wash(90, 50, [1, 2, 3], true).material;
+    const wall = second.wash(90, 50, [1, 2, 3]).material;
+    expect(createElement).toHaveBeenCalledTimes(2);
+    expect(a.map).toBe(b.map);
+    expect(b.map).not.toBe(wall.map);
+    a.opacity = 0;
+    expect(b.opacity).toBeGreaterThan(0);
+    const release = vi.spyOn(a.map!, 'dispose');
+    pool.release(first);
+    pool.release(second);
+    expect(release).not.toHaveBeenCalled();
+    pool.dispose();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('摆件只在当前场景回收，每种至多保留两个，释放场景时一并销毁', () => {
+    const group = new Group(), pool = new SceneArt();
+    const items = Array.from({ length: 3 }, () => pool.take('speaker'));
+    const frees = items.map(art => vi.spyOn(art, 'dispose'));
+    for (const item of items) {
+      group.add(item.group);
+      pool.release(item, 'speaker');
+    }
+    expect(group.children).toHaveLength(0);
+    expect(frees.map(fn => fn.mock.calls.length)).toEqual([0, 0, 1]);
+    const reused = pool.take('speaker');
+    expect(reused).toBe(items[1]);
+    pool.release(reused, 'speaker');
+    pool.dispose();
+    expect(frees.map(fn => fn.mock.calls.length)).toEqual([1, 1, 1]);
+  });
+
+  it('途经层在镜头停下时恢复高清书脊，字体就绪再次更新时无需释放同尺寸贴图', () => {
+    const ctx = {
+      scale: vi.fn(), translate: vi.fn(), rotate: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      fillText: vi.fn(), measureText: () => ({ width: 16 }),
+    };
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+    const art = new Drawing(new Group());
+    art.volume(40, 180, { title: '雨', id: 'rain', tone: 'xuan', band: false }, true, true);
+    const map = art.labels[0].map!;
+    const dispose = vi.spyOn(map, 'dispose');
+    expect(map.image).toMatchObject({ width: 40, height: 180 });
+    art.reprint!();
+    expect(map.image).toMatchObject({ width: 160, height: 720 });
+    art.reprint!();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(ctx.fillText).toHaveBeenCalledTimes(3);
+    art.dispose();
+  });
+  it('默认限制在两倍像素，低功耗模式在高分屏和大窗口降低绘制面积', () => {
+    expect(scenePixelRatio(390, 810, 3, false)).toBe(2);
+    expect(scenePixelRatio(390, 810, 3, true)).toBe(1);
+    expect(scenePixelRatio(1366, 768, 1, true)).toBe(1);
+    expect(scenePixelRatio(1280, 720, .8, true)).toBe(.8);
+    expect(scenePixelRatio(1920, 1080, 2, true)).toBeCloseTo(.792, 2);
+    expect(scenePixelRatio(0, 0, 1, true)).toBe(1);
+  });
   it.each([
     [false, null, true],
     [false, '2d', false],

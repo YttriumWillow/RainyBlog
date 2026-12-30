@@ -118,8 +118,8 @@ export function imprint(width: number, height: number, scale: number) {
   return { canvas, ctx };
 }
 
-export function spineInk(text: string, w: number, h: number, band: boolean, flat: boolean, diamond = false, series?: SeriesNumber) {
-  const { ctx, canvas } = imprint(w, h, 4);
+export function spineInk(text: string, w: number, h: number, band: boolean, flat: boolean, diamond = false, series?: SeriesNumber, scale = 4) {
+  const { ctx, canvas } = imprint(w, h, scale);
   const { columns, run, font } = spineType(text, w, h, band, flat, !!series);
   const center = series ? h * .46 : h / 2;
   if (flat) {

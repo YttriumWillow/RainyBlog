@@ -10,6 +10,50 @@ import { coverInk, imprint, spineInk } from './lettering';
 const half = Math.PI / 2;
 type Point = [number, number, number];
 
+function shadowInk(floor: boolean) {
+  const { ctx, canvas } = imprint(128, 64, 1);
+  const gradient = floor
+    ? ctx.createRadialGradient(64, 32, 12, 64, 32, 63)
+    : ctx.createLinearGradient(0, 0, 0, 64);
+  gradient.addColorStop(0, 'white');
+  gradient.addColorStop(floor ? 1 : .45, 'transparent');
+  if (floor) ctx.setTransform(1, 0, 0, .5, 0, 16);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, -32, 128, 128);
+  return new T.CanvasTexture(canvas);
+}
+
+/** 每个场景共用两张静态阴影。只缓存离开镜头的少量摆件，书籍和文字随层释放。 */
+export class SceneArt {
+  private shadows = new Map<boolean, T.CanvasTexture>();
+  private spare = new Map<DecorKind, Drawing[]>();
+  take(kind?: DecorKind) {
+    const saved = kind && this.spare.get(kind)?.pop();
+    if (saved) return saved;
+    const art = new Drawing(new T.Group(), this.shadows);
+    if (kind) art.decor(kind);
+    return art;
+  }
+  release(art: Drawing, kind?: DecorKind) {
+    if (kind) {
+      const spares = this.spare.get(kind) ?? [];
+      if (spares.length < 2) {
+        art.group.removeFromParent();
+        spares.push(art);
+        this.spare.set(kind, spares);
+        return;
+      }
+    }
+    art.dispose();
+  }
+  dispose() {
+    for (const items of this.spare.values()) for (const art of items) art.dispose();
+    this.spare.clear();
+    for (const shadow of this.shadows.values()) shadow.dispose();
+    this.shadows.clear();
+  }
+}
+
 // 面先写深度，棱线再按屏幕像素绘制。只将面稍向后偏移，避免共面闪烁。
 export class Drawing {
   materials = new Map<string, T.MeshBasicMaterial | LineMaterial>();
@@ -20,7 +64,7 @@ export class Drawing {
   private fade = -1;
   private emphasis = false;
   contours: ((camera: T.Vector3) => void)[] = [];
-  constructor(public group: T.Group) {}
+  constructor(public group: T.Group, private shadows?: Map<boolean, T.CanvasTexture>) {}
   fill(key = 'paper') {
     if (!this.materials.has(key))
       this.materials.set(
@@ -123,8 +167,8 @@ export class Drawing {
     for (const [key, material] of this.materials) paint(material.color, key.split(':')[0]);
     for (const [material, key] of this.inks) paint(material.color, key);
   }
-  ink(canvas: HTMLCanvasElement, key: string, w: number, h: number, pos: Point, cover = false) {
-    const map = new T.CanvasTexture(canvas);
+  ink(canvas: HTMLCanvasElement | T.CanvasTexture, key: string, w: number, h: number, pos: Point, cover = false) {
+    const map = canvas instanceof T.CanvasTexture ? canvas : new T.CanvasTexture(canvas);
     map.anisotropy = 4;
     const mat = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
     this.labels.push(mat);
@@ -138,16 +182,12 @@ export class Drawing {
   }
   /** 纸上淡墨。书底贴影随取书淡出，内壁上沿稍深。 */
   wash(w: number, h: number, pos: Point, floor = false) {
-    const { ctx, canvas } = imprint(128, 64, 1);
-    const gradient = floor
-      ? ctx.createRadialGradient(64, 32, 12, 64, 32, 63)
-      : ctx.createLinearGradient(0, 0, 0, 64);
-    gradient.addColorStop(0, 'white');
-    gradient.addColorStop(floor ? 1 : .45, 'transparent');
-    if (floor) ctx.setTransform(1, 0, 0, .5, 0, 16);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, -32, 128, 128);
-    const plane = this.ink(canvas, 'shadow', w, h, pos);
+    let map = this.shadows?.get(floor);
+    if (!map) {
+      map = shadowInk(floor);
+      this.shadows?.set(floor, map);
+    }
+    const plane = this.ink(map, 'shadow', w, h, pos);
     plane.material.opacity = floor ? .13 : .055;
     if (floor) plane.rotation.x = -Math.PI / 2;
     return plane;
@@ -184,7 +224,7 @@ export class Drawing {
     }
     this.group.scale.setScalar(SKETCH_SCALE);
   }
-  volume(w: number, h: number, { id, tone, title, band, diamond, featured, series }: BookLabel, flat: boolean) {
+  volume(w: number, h: number, { id, tone, title, band, diamond, featured, series }: BookLabel, flat: boolean, passing = false) {
     const d = BOOK_DEPTH, r = w / 2, b = d / 2;
     const paper = tone === 'jiang' ? 'reverse' : 'ink';
     // 两块封皮包住微微内缩的书芯。独立画外轮廓，避免书脊接缝产生多重黑线。
@@ -214,8 +254,8 @@ export class Drawing {
     }
     this.line(pages, this.group, 'fine', .65);
     if (featured) this.solid(new T.CircleGeometry(2.25, 20), [0,-y+6,b+.56], tone === 'jiang' ? 'reverse' : 'accent', false);
-    const printSpine = () => spineInk(title, w, h, band, flat, diamond, series);
-    const spine = this.ink(printSpine(), paper, w, h, [0,0,b+.35]);
+    const printSpine = (scale = 4) => spineInk(title, w, h, band, flat, diamond, series, scale);
+    const spine = this.ink(printSpine(passing ? 1 : 4), paper, w, h, [0,0,b+.35]);
     // 只在取书时印制大封面，避免为整架书创建高分辨率纹理。
     let cover: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial> | undefined;
     let frame: typeof cover;
@@ -226,7 +266,13 @@ export class Drawing {
     // 下载字体期间可以用本机宋体看书。字形就绪时只换印版，保留位置、阴影和取书进度。
     this.reprint = () => {
       const map = spine.material.map!;
-      map.image = printSpine();
+      const image = printSpine();
+      // 从途经层切到停靠层时贴图尺寸改变，先释放旧的 WebGL 存储。
+      if (passing) {
+        map.dispose();
+        passing = false;
+      }
+      map.image = image;
       map.needsUpdate = true;
       if (cover) {
         cover.material.map!.image = coverInk(title, id, d, h);
@@ -295,7 +341,7 @@ export class Drawing {
     });
     for (const mat of this.materials.values()) mat.dispose();
     for (const mat of this.labels) {
-      mat.map?.dispose();
+      if (!this.shadows || this.inks.get(mat) !== 'shadow') mat.map?.dispose();
       mat.dispose();
     }
   }

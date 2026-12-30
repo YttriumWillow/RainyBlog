@@ -55,6 +55,8 @@ const { categories, count, bays } = Astro.props;
         <label><input type="radio" name="shelf-start" value="book" /> 抽出最近阅读的书</label>
       </fieldset>
       <label><input type="checkbox" data-paper-sound /> 抽放书时播放轻微纸张声</label>
+      <label><input type="checkbox" data-low-power aria-describedby="low-power-hint" /> 低功耗立体模式</label>
+      <small id="low-power-hint">降低立体画面的分辨率，保留镜头移动和抽书动画。</small>
       <footer><span role="status">仅在本机生效</span><button autofocus>完成</button></footer>
     </form>
   </dialog>

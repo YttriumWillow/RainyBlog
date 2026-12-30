@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrthographicCamera, Quaternion, Vector3 } from 'three';
 import { layoutShelfBays } from '../src/lib/archive-wall/path';
-import { adjacentBay, betweenCameras, cameraOnPath, dragStep, travelDuration } from '../src/lib/archive-wall/navigation';
+import { adjacentBay, bayUnderCamera, betweenCameras, cameraOnPath, dragStep, flatWindow, travelDuration } from '../src/lib/archive-wall/navigation';
 import { jacketOpacity, placeCamera } from '../src/lib/archive-wall/scene3d';
 
 const { bays } = layoutShelfBays(
@@ -9,6 +9,24 @@ const { bays } = layoutShelfBays(
 );
 
 describe('按空间位置换格', () => {
+  it('大跨度移动中拖动从镜头所在层接手，识别反向行、错缝和单独的末格', () => {
+    for (const { index } of bays) expect(bayUnderCamera(bays, cameraOnPath(bays, index))).toBe(index);
+    const middle = betweenCameras(cameraOnPath(bays, 0), cameraOnPath(bays, 5), .5);
+    expect(bayUnderCamera(bays, { ...middle, cx: bays[2].x - 1 })).toBe(3);
+    expect(bayUnderCamera(bays, { ...middle, cx: bays[2].x + 1 })).toBe(2);
+    expect(bayUnderCamera(bays.slice(0, 5), cameraOnPath(bays, 5))).toBe(4);
+  });
+  it('长书架按正视窗口和缩放预留上下各一层，跨层途中仍有连续层板', () => {
+    expect(flatWindow(170, 680, 1)).toEqual({ first: -2, last: 2 });
+    expect(flatWindow(170 + 340 * 50, 680, 1)).toEqual({ first: 48, last: 52 });
+    for (const scale of [.3, .8, 1, 1.6]) {
+      for (let y = 100; y < 35_000; y += 123.25) {
+        const { first, last } = flatWindow(y, 820, scale);
+        expect((first + 1) * 340).toBeLessThanOrEqual(y - 410 / scale);
+        expect(last * 340).toBeGreaterThan(y + 410 / scale);
+      }
+    }
+  });
   it('每一层都按实际左右移动，在四个外边缘停止', () => {
     // 从左到右、从上到下的序号分别是 0 1 / 3 2 / 4 5。
     const steps = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const;

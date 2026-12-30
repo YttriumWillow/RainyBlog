@@ -1,7 +1,7 @@
 ---
-import 'katex/dist/katex.min.css';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
 import ClearSavedDraft from '../../components/ClearSavedDraft.astro';
+import MarkdownStyles from '../../components/MarkdownStyles.astro';
 import { changeLive, digest, restoreArticle, workingStates } from '../../lib/content/working';
 import { canRead, isListed, isScheduled, statusLabel } from '../../lib/content/publication';
 import Base from '../../layouts/Admin.astro';
@@ -141,6 +141,7 @@ if (trashPreviewId) {
 
 ---
 <Base title={trash ? '文章回收站' : '文章管理'}>
+  <MarkdownStyles html={(historyPreview?.html ?? '') + (trashPreview?.html ?? '')} />
   <div class="admin wrap">
     <ClearSavedDraft />
     <header class="desk-heading">
@@ -348,7 +349,7 @@ if (trashPreviewId) {
                   <button type="submit" class="admin-primary">还原此版本</button>
                 </form>
               </div>
-              <div class="admin-preview prose" set:html={historyPreview.html} />
+              <div class="admin-preview prose" data-markdown-content set:html={historyPreview.html} />
               <details class="admin-raw">
                 <summary>查看原始 Markdown</summary>
                 <pre><code>{historyPreview.content}</code></pre>
@@ -421,7 +422,7 @@ if (trashPreviewId) {
                   <button type="submit" class="admin-primary">一键恢复</button>
                 </form>
               </div>
-              <div class="admin-preview prose" set:html={trashPreview.html} />
+              <div class="admin-preview prose" data-markdown-content set:html={trashPreview.html} />
             </div>
           )
         }
@@ -434,6 +435,7 @@ if (trashPreviewId) {
   import { formatTime as fmtTime, snapshotReason } from '../../lib/admin/timeline';
 
   import '../../lib/admin/catalog-ui';
+  import { loadMarkdownStyles } from '../../scripts/markdown-resources';
   import { catalogParams, catalogQuery } from '../../lib/admin/catalog';
 
   document.addEventListener('submit', (event) => {
@@ -587,6 +589,8 @@ if (trashPreviewId) {
             return;
           }
           const snap = json.snapshot;
+          await loadMarkdownStyles(snap.html);
+          if (request !== historyRequest) return;
           slot.innerHTML = `
             <div class="admin-snapshot-preview">
               <div class="admin-panel__head">
@@ -600,6 +604,7 @@ if (trashPreviewId) {
               </details>
             </div>
           `;
+          document.dispatchEvent(new CustomEvent('rainy:preview', { detail: slot.querySelector('.prose') }));
           return;
         }
 
@@ -652,6 +657,8 @@ if (trashPreviewId) {
           trashPreviewBox.innerHTML = `<p class="admin-error">${escapeHtml(json.error ?? '读取失败')}</p>`;
           return;
         }
+        await loadMarkdownStyles(json.item.html);
+        if (request !== trashRequest) return;
         trashPreviewBox.innerHTML = `
           <div class="admin-snapshot-preview">
             <div class="admin-panel__head">
@@ -665,6 +672,7 @@ if (trashPreviewId) {
             <div class="admin-preview prose">${json.item.html}</div>
           </div>
         `;
+        document.dispatchEvent(new CustomEvent('rainy:preview', { detail: trashPreviewBox.querySelector('.prose') }));
       } catch {
         if (request === trashRequest) trashPreviewBox.innerHTML = '<p class="admin-error">无法连接服务器</p>';
       }

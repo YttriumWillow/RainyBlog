@@ -1,8 +1,7 @@
-import { allUploads, galleryPhotos } from './image-client';
+import { requestPhotoPage } from './photo-picker-client';
 
 type Source = 'gallery' | 'uploads';
 type View = 'all' | 'recent' | 'favorites';
-type Choice = { src: string; label: string; category?: string; featured?: boolean };
 type Preferences = { source: Source; view: View; category: string };
 
 export const PHOTO_BATCH = 24;
@@ -91,7 +90,8 @@ export function thumbnailTile(src: string, label: string, action: (tile: HTMLBut
   return tile;
 }
 
-/** 封面、头图和正文共用。关闭窗口时丢弃过时请求，分批创建缩略图。 */
+
+/** 封面、头图和正文共用。每次只读取一页，关闭时取消请求。 */
 export function photoBrowser(dialog: HTMLDialogElement, current: () => string | undefined, pick: (src: string) => void) {
   const tiles = dialog.querySelector<HTMLElement>('[data-photo-tiles]')!;
   const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[data-source]')];
@@ -101,124 +101,111 @@ export function photoBrowser(dialog: HTMLDialogElement, current: () => string | 
   const more = dialog.querySelector<HTMLButtonElement>('[data-photo-more]')!;
   const count = dialog.querySelector<HTMLElement>('[data-photo-count]')!;
   let preferences = readPreference(stored(KEY + ':preferences'));
-  let version = 0, renderVersion = 0, visible = PHOTO_BATCH, loading = false;
-  let photos: Choice[] = [];
+  let controller: AbortController | undefined;
+  let timer = 0, version = 0, next: number | null = null, revision = '';
   function persist() { save(KEY + ':preferences', JSON.stringify(preferences)); }
   function highlight() {
     const selected = current();
     for (const tile of tiles.querySelectorAll<HTMLElement>('[data-url]'))
       tile.setAttribute('aria-pressed', String(tile.dataset.url === selected));
   }
-  async function render(reset = true) {
-    if (loading) return;
-    const ticket = ++renderVersion;
-    if (reset) visible = PHOTO_BATCH;
-    const matches = filterPhotos(photos, search.value, filter.value);
-    let ordered = matches;
-    if (preferences.view !== 'all') {
-      const selectedIds = ids(preferences.view);
-      const order = new Map(selectedIds.map((id, index) => [id, index]));
-      if (!order.size) ordered = [];
-      else {
-        const indexed: { photo: Choice; rank: number }[] = [];
-        // 避免为大量素材同时启动摘要计算。
-        for (let offset = 0; offset < matches.length; offset += 128) {
-          const batch = matches.slice(offset, offset + 128);
-          const keys = await Promise.all(batch.map(photo => fingerprint(photo.src)));
-          if (ticket !== renderVersion) return;
-          batch.forEach((photo, i) => {
-            const rank = order.get(keys[i]);
-            if (rank !== undefined) indexed.push({ photo, rank });
-          });
-        }
-        ordered = indexed.sort((a, b) => a.rank - b.rank).map(item => item.photo);
+  function cellFor(src: string, label: string) {
+    const cell = document.createElement('div');
+    cell.className = 'photo-choice';
+    const tile = thumbnailTile(src, label, () => { void recordUse(src); pick(src); });
+    tile.dataset.url = src;
+    const favorite = document.createElement('button');
+    favorite.type = 'button'; favorite.className = 'photo-favorite';
+    favorite.textContent = '☆'; favorite.setAttribute('aria-label', '收藏 ' + label);
+    favorite.setAttribute('aria-pressed', 'false');
+    const mark = (active: boolean) => {
+      favorite.textContent = active ? '★' : '☆';
+      favorite.setAttribute('aria-pressed', String(active));
+      favorite.setAttribute('aria-label', (active ? '取消收藏 ' : '收藏 ') + label);
+    };
+    void fingerprint(src).then(id => { if (favorite.isConnected) mark(ids('favorites').includes(id)); });
+    favorite.onclick = async () => {
+      await toggleFavorite(src);
+      mark(ids('favorites').includes(await fingerprint(src)));
+      if (preferences.view === 'favorites') void load(true);
+    };
+    const caption = document.createElement('span');
+    caption.className = 'photo-caption'; caption.textContent = label; caption.title = label;
+    cell.append(tile, favorite, caption);
+    return cell;
+  }
+  async function load(reset: boolean) {
+    if (!reset && next === null) return;
+    clearTimeout(timer);
+    controller?.abort();
+    const request = controller = new AbortController();
+    const ticket = ++version;
+    const offset = reset ? 0 : next!;
+    if (reset) {
+      next = null; revision = '';
+      tiles.textContent = '正在读取…';
+      count.textContent = '';
+    }
+    more.hidden = true;
+    try {
+      const page = await requestPhotoPage({
+        source: preferences.source, q: search.value.trim().slice(0, 200),
+        category: preferences.source === 'gallery' ? preferences.category : '',
+        view: preferences.view,
+        ids: preferences.view === 'all' ? undefined : ids(preferences.view),
+        offset, limit: PHOTO_BATCH,
+      }, request.signal);
+      if (ticket !== version) return;
+      if (!reset && revision !== page.revision) { void load(true); return; }
+      if (preferences.source === 'gallery' && preferences.category && !page.categories.includes(preferences.category)) {
+        preferences.category = ''; persist(); void load(true); return;
       }
+      revision = page.revision;
+      next = page.nextOffset;
+      filter.replaceChildren(new Option('全部分类', ''), ...page.categories.map(name => new Option(name, name)));
+      filter.value = preferences.source === 'gallery' ? preferences.category : '';
+      filter.hidden = page.categories.length < 2;
+      if (reset) tiles.replaceChildren();
+      const fragment = document.createDocumentFragment();
+      for (const { src, label } of page.items) fragment.append(cellFor(src, label));
+      tiles.append(fragment);
+      if (!page.total) tiles.textContent = '没有符合条件的图片';
+      highlight();
+      count.textContent = '显示 ' + Math.min(offset + page.items.length, page.total) + ' / ' + page.total + ' 张';
+      more.hidden = next === null;
+    } catch (error) {
+      if (ticket !== version || request.signal.aborted) return;
+      if (reset) tiles.textContent = (error as Error).message;
+      else count.textContent = (error as Error).message;
+      more.hidden = reset || next === null;
     }
-    if (ticket !== renderVersion) return;
-    const fragment = document.createDocumentFragment();
-    const existing = reset ? new Map<string, HTMLElement>() : new Map(
-      [...tiles.querySelectorAll<HTMLElement>('.photo-choice')].map(cell =>
-        [cell.querySelector<HTMLElement>('[data-url]')!.dataset.url!, cell] as const),
-    );
-    for (const { src, label } of ordered.slice(0, visible)) {
-      const previous = existing.get(src);
-      if (previous) { fragment.append(previous); continue; }
-      const cell = document.createElement('div');
-      cell.className = 'photo-choice';
-      const tile = thumbnailTile(src, label, () => { void recordUse(src); pick(src); });
-      tile.dataset.url = src;
-      const favorite = document.createElement('button');
-      favorite.type = 'button'; favorite.className = 'photo-favorite';
-      favorite.textContent = '☆'; favorite.setAttribute('aria-label', '收藏 ' + label);
-      void fingerprint(src).then(id => {
-        if (!favorite.isConnected) return;
-        const active = ids('favorites').includes(id);
-        favorite.textContent = active ? '★' : '☆';
-        favorite.setAttribute('aria-pressed', String(active));
-        favorite.setAttribute('aria-label', (active ? '取消收藏 ' : '收藏 ') + label);
-      });
-      favorite.onclick = async () => {
-        await toggleFavorite(src);
-        const active = ids('favorites').includes(await fingerprint(src));
-        favorite.textContent = active ? '★' : '☆';
-        favorite.setAttribute('aria-pressed', String(active));
-        favorite.setAttribute('aria-label', (active ? '取消收藏 ' : '收藏 ') + label);
-        if (preferences.view === 'favorites') void render(false);
-      };
-      const caption = document.createElement('span');
-      caption.className = 'photo-caption'; caption.textContent = label; caption.title = label;
-      cell.append(tile, favorite, caption); fragment.append(cell);
-    }
-    tiles.replaceChildren(fragment);
-    highlight();
-    count.textContent = ordered.length ? '显示 ' + Math.min(visible, ordered.length) + ' / ' + ordered.length + ' 张' : '没有符合条件的图片';
-    more.hidden = visible >= ordered.length;
   }
   async function show(tab?: Source) {
-    // 头图和正文选图器可同时挂载。每次打开都沿用上一次实际使用的偏好。
     preferences = readPreference(stored(KEY + ':preferences'));
-    tab ??= preferences.source;
-    const ticket = ++version;
-    ++renderVersion;
-    loading = true;
-    photos = [];
-    preferences.source = tab;
+    preferences.source = tab ?? preferences.source;
     persist();
-    for (const t of tabs) t.setAttribute('aria-pressed', String(t.dataset.source === tab));
+    for (const t of tabs) t.setAttribute('aria-pressed', String(t.dataset.source === preferences.source));
     for (const view of views) view.setAttribute('aria-pressed', String(view.dataset.photoView === preferences.view));
-    filter.hidden = true; filter.onchange = null;
-    tiles.textContent = '正在读取…'; count.textContent = ''; more.hidden = true;
-    try {
-      const result: Choice[] = tab === 'gallery'
-        ? (await galleryPhotos()).items.map(({ src, title, featured, category }, i) => ({
-          src, label: (title || '作品 ' + (i + 1)) + (featured ? '' : '（未精选）'), category: category || '未分类',
-        }))
-        : (await allUploads()).map((src, i) => ({ src, label: '图片 ' + (i + 1) + ' · ' + src.split('/').pop() }));
-      if (ticket !== version) return;
-      photos = result;
-      loading = false;
-      const names = [...new Set(photos.flatMap(item => item.category ? [item.category] : []))];
-      filter.replaceChildren(new Option('全部分类', ''), ...names.map(name => new Option(name, name)));
-      filter.value = names.includes(preferences.category) ? preferences.category : '';
-      filter.hidden = names.length < 2;
-      filter.onchange = () => { preferences.category = filter.value; persist(); void render(); };
-      await render();
-    } catch (error) {
-      if (ticket === version) { loading = false; tiles.textContent = (error as Error).message; }
-    }
+    filter.hidden = true;
+    filter.onchange = () => { preferences.category = filter.value; persist(); void load(true); };
+    await load(true);
   }
   for (const tab of tabs) tab.onclick = () => void show(tab.dataset.source === 'uploads' ? 'uploads' : 'gallery');
   for (const view of views) view.onclick = () => {
     preferences.view = view.dataset.photoView as View;
     for (const button of views) button.setAttribute('aria-pressed', String(button === view));
-    persist(); void render();
+    persist(); void load(true);
   };
-  search.oninput = () => void render();
+  search.oninput = () => {
+    controller?.abort(); version++; clearTimeout(timer);
+    next = null; more.hidden = true;
+    timer = window.setTimeout(() => void load(true), 200);
+  };
   search.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) event.preventDefault(); };
-  more.onclick = () => { visible += PHOTO_BATCH; void render(false); };
+  more.onclick = () => void load(false);
   dialog.addEventListener('close', () => {
-    version++; renderVersion++; loading = false;
-    photos = []; search.value = ''; filter.onchange = null;
+    version++; controller?.abort(); clearTimeout(timer);
+    search.value = ''; filter.onchange = null; next = null;
     tiles.replaceChildren(); count.textContent = ''; more.hidden = true;
   });
   return { show, highlight, tiles };

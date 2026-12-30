@@ -1,9 +1,10 @@
 import { position, spring, TIER_HEIGHT } from './path';
-import { adjacentBay, betweenCameras, cameraOnPath, dragStep, travelDuration, type ShelfCamera } from './navigation';
+import { adjacentBay, bayUnderCamera, betweenCameras, cameraOnPath, dragStep, flatWindow, travelDuration, type ShelfCamera } from './navigation';
 import { onPage } from '../page';
 import { isReadingKey, isSavedKey, localReading, readLabel, readState } from '../reading-log';
 import { recentBook, shelfPreferences } from './shelf-preferences';
 import { mountOverview } from './overview';
+import { volumeCard } from './volume';
 import { navigate } from 'astro:transitions/client';
 import { loadScene, prefersDepth, sceneCache } from './startup';
 import type { SceneModel } from './library';
@@ -43,6 +44,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   const toggle = get<HTMLButtonElement>('[data-view-toggle]');
   const hud = get('.volume-hud');
   const info = get('.volume-info');
+  const showVolume = volumeCard(root);
   const counter = get('.volume-index b');
   const copy = get('[data-copy]');
   const editLink = root.querySelector<HTMLAnchorElement>('[data-edit-book]');
@@ -67,7 +69,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   let rejoin: { from: ShelfCamera; start: number } | null = null;
 
   const log = localReading();
-  const prefs = shelfPreferences(root, signal);
+  const prefs = shelfPreferences(root, signal, lowPower => view?.resize(lowPower));
   const resume = get<HTMLAnchorElement>('[data-continue-book]');
   const saved = new Set<string>(), revised = new Set<string>();
   let reading: ReturnType<typeof log.list> = new Map();
@@ -168,9 +170,32 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
 
   // 正视与立体共用同一套层板、隔板和书籍坐标。平面投影不依赖 WebGL。
   let flatW = 0, flatH = 0, flatUnit = 0;
+  let flatRows: Map<number, HTMLElement[]> | undefined;
+  let windowStart: number | undefined, windowEnd: number | undefined;
+  function frameFlat(unit: number) {
+    if (bays.length <= 16) return;
+    const { first, last } = flatWindow(center.cy, flatH, unit);
+    if (first === windowStart && last === windowEnd) return;
+    if (!flatRows) {
+      flatRows = new Map();
+      for (const cell of flat.querySelectorAll<HTMLElement>('.flat-cell')) {
+        const row = Number(cell.style.getPropertyValue('--y')) / TIER_HEIGHT;
+        if (!flatRows.has(row)) flatRows.set(row, []);
+        flatRows.get(row)!.push(cell);
+      }
+    }
+    for (const [row, cells] of flatRows) {
+      const outside = row < first || row > last;
+      if (windowStart !== undefined && windowEnd !== undefined && outside === (row < windowStart || row > windowEnd)) continue;
+      for (const cell of cells) cell.toggleAttribute('data-flat-idle', outside);
+    }
+    windowStart = first;
+    windowEnd = last;
+  }
   function positionFlat() {
     if (root.dataset.mode !== '2d' || !flatW || !flatH) return;
     const unit = Math.min(flatW / (center.span * (flatW < 750 ? 1.04 : 1.32)), flatH / (TIER_HEIGHT * 1.97));
+    frameFlat(unit);
     if (flatUnit !== unit) {
       flat.style.setProperty('--unit', unit + 'px');
       flatUnit = unit;
@@ -228,7 +253,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
         if (signal.aborted || request !== viewRequest || !wants3D) return;
         view = mountScene(canvas, model, reader);
       }
-      view.resize();
+      view.resize(prefs.lowPower);
       view.reading(reading, saved, revised);
       view.move(center, current);
       if (selected) view.select(selected.dataset.book!);
@@ -278,7 +303,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     selected?.removeAttribute('aria-expanded');
     selected = book;
     selected.setAttribute('aria-expanded', 'true');
-    info.replaceChildren(book.querySelector('template')!.content.cloneNode(true));
+    showVolume(book);
     if (editLink && bindLink) {
       const id = encodeURIComponent(book.dataset.book!);
       editLink.href = `/admin/posts/${id}/`;
@@ -286,8 +311,6 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     }
     log.visit(book.dataset.book!);
     updateReading();
-    const hero = info.querySelector<HTMLImageElement>('.volume-hero');
-    if (hero) hero.onerror = () => hero.remove();
     flatCover();
     hud.hidden = false;
     stage.classList.add('has-book');
@@ -344,7 +367,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   function render(pose: ShelfCamera, index: number, resetBooks = false) {
     center = pose;
     focusBay(index);
-    view?.move(center, current, resetBooks);
+    view?.move(center, current, resetBooks, flight?.to.row);
     positionFlat();
   }
 
@@ -572,7 +595,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     if (!dragged) {
       cancelMotion();
       closeBook();
-      drag.index = current;
+      drag.index = bayUnderCamera(model.bays, center);
       drag.from = center;
       drag.horizontal = Math.abs(dx) > Math.abs(dy);
       dragged = true;

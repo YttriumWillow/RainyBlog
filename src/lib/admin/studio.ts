@@ -1,4 +1,5 @@
 import { previewFonts } from './preview-fonts';
+import { loadMarkdownStyles } from '../../scripts/markdown-resources';
 import { EditorState, EditorSelection, Prec } from '@codemirror/state';
 import { EditorView, keymap, drawSelection, highlightActiveLine, lineNumbers } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, isolateHistory, undo } from '@codemirror/commands';
@@ -62,7 +63,7 @@ function mountStudio(root: HTMLElement) {
         if (!response.ok || typeof data.html !== 'string') throw new Error(data.error || '预览失败');
         await Promise.all([
           previewFonts(),
-          data.html.includes('class="katex') && import('katex/dist/katex.min.css'),
+          loadMarkdownStyles(data.html),
         ]);
         if (controller.signal.aborted || source !== body.value) return;
         box.innerHTML = data.html;

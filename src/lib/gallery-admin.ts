@@ -1,6 +1,8 @@
 import type { GalleryItem } from './gallery';
-import { allUploads, updateGallery, uploadPhoto, type GallerySnapshot } from './image-client';
+import { updateGallery, uploadPhoto, type GallerySnapshot } from './image-client';
 import { adminThumbnail, thumbnailTile } from './photo-browser';
+import { requestPhotoPage } from './photo-picker-client';
+import { isUpload } from './images';
 import { moveGalleryItem } from './gallery-order';
 
 const payload = document.querySelector('[data-gallery]');
@@ -311,37 +313,100 @@ function manage(initial: GallerySnapshot) {
     drop.classList.remove('over');
     void upload(Array.from(e.dataTransfer?.files ?? []));
   };
-  button('existing').onclick = async () => {
-    const selected = new Map<string, number | undefined>();
-    const existing = new Set(items.map(item => item.src));
-    const count = get('[data-selected]');
-    tiles.replaceChildren();
-    count.textContent = '正在读取图片…';
-    confirm.disabled = true;
-    dialog.showModal();
-    try {
-      const uploads = (await allUploads()).filter(src => !existing.has(src));
-      count.textContent = uploads.length ? '可多选' : '没有可添加的图片。';
-      tiles.replaceChildren(...uploads.map((src, i) => thumbnailTile(src, `图片 ${i+1}`, tile => {
-        if (selected.has(src)) selected.delete(src);
-        else {
-          const img = tile.querySelector('img')!;
-          selected.set(src, img.naturalHeight ? img.naturalWidth / img.naturalHeight : undefined);
-        }
-        tile.setAttribute('aria-pressed', String(selected.has(src)));
-        count.textContent = `已选择 ${selected.size} 张`;
-        confirm.disabled = !selected.size;
-      })));
-      confirm.onclick = () => {
-        clearFilters();
-        change(() => items.unshift(...[...selected].map(([src, ratio]) => ({
-          src, ratio, title: '', category: batchCategory.value.trim(), caption: '', featured: true,
-        }))));
-        dialog.close();
-      };
-    } catch (error) {
-      count.textContent = (error as Error).message;
+  const libraryQuery = get<HTMLInputElement>('[data-library-query]');
+  const libraryMore = button('library-more');
+  const libraryCount = get('[data-library-count]');
+  const selectedCount = get('[data-selected]');
+  let libraryRequest: AbortController | undefined;
+  let libraryVersion = 0, libraryTimer = 0, libraryNext: number | null = null, libraryRevision = '';
+  let librarySelection = new Map<string, number | undefined>();
+  let libraryExisting = new Set<string>();
+
+  function updateLibraryCount() {
+    selectedCount.textContent = '已选择 ' + librarySelection.size + ' 张';
+    confirm.disabled = !librarySelection.size;
+  }
+  async function loadLibrary(reset: boolean) {
+    if (!reset && libraryNext === null) return;
+    clearTimeout(libraryTimer);
+    libraryRequest?.abort();
+    const request = libraryRequest = new AbortController();
+    const version = ++libraryVersion;
+    const offset = reset ? 0 : libraryNext!;
+    if (reset) {
+      libraryNext = null;
+      libraryRevision = '';
+      tiles.textContent = '正在读取图片…';
+      libraryCount.textContent = '';
     }
+    libraryMore.hidden = true;
+    try {
+      // 已加入画廊的上传图片由服务端排除。超过请求上限的部分在当前页再次过滤。
+      const exclude = [...libraryExisting].filter(isUpload).slice(0, 20000);
+      const page = await requestPhotoPage({
+        source: 'uploads', q: libraryQuery.value.trim().slice(0, 200),
+        exclude, offset, limit: 24,
+      }, request.signal);
+      if (version !== libraryVersion || !dialog.open) return;
+      if (!reset && libraryRevision !== page.revision) { void loadLibrary(true); return; }
+      libraryRevision = page.revision;
+      libraryNext = page.nextOffset;
+      if (reset) tiles.replaceChildren();
+      const fragment = document.createDocumentFragment();
+      for (const { src, label } of page.items) {
+        if (libraryExisting.has(src)) continue;
+        const tile = thumbnailTile(src, label, button => {
+          if (librarySelection.has(src)) librarySelection.delete(src);
+          else {
+            const image = button.querySelector('img')!;
+            librarySelection.set(src, image.naturalHeight ? image.naturalWidth / image.naturalHeight : undefined);
+          }
+          button.setAttribute('aria-pressed', String(librarySelection.has(src)));
+          updateLibraryCount();
+        });
+        tile.setAttribute('aria-pressed', String(librarySelection.has(src)));
+        fragment.append(tile);
+      }
+      tiles.append(fragment);
+      if (!tiles.children.length && libraryNext === null) tiles.textContent = '没有可添加的图片。';
+      libraryCount.textContent = libraryExisting.size > 20000
+        ? '已显示 ' + tiles.children.length + ' 张'
+        : '已读取 ' + Math.min(offset + page.items.length, page.total) + ' / ' + page.total + ' 张';
+      libraryMore.hidden = libraryNext === null;
+    } catch (error) {
+      if (version !== libraryVersion || request.signal.aborted) return;
+      if (reset) tiles.textContent = (error as Error).message;
+      else libraryCount.textContent = (error as Error).message;
+      libraryMore.hidden = reset || libraryNext === null;
+    }
+  }
+  button('existing').onclick = () => {
+    librarySelection = new Map();
+    libraryExisting = new Set(items.map(item => item.src));
+    libraryQuery.value = '';
+    updateLibraryCount();
+    dialog.showModal();
+    void loadLibrary(true);
+  };
+  libraryQuery.oninput = () => {
+    libraryRequest?.abort(); libraryVersion++; clearTimeout(libraryTimer);
+    libraryNext = null; libraryMore.hidden = true;
+    libraryTimer = window.setTimeout(() => void loadLibrary(true), 200);
+  };
+  libraryQuery.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) event.preventDefault(); };
+  libraryMore.onclick = () => void loadLibrary(false);
+  dialog.addEventListener('close', () => {
+    libraryVersion++; libraryRequest?.abort(); clearTimeout(libraryTimer);
+    tiles.replaceChildren(); libraryNext = null;
+  });
+  confirm.onclick = () => {
+    if (!librarySelection.size) return;
+    const existing = new Set(items.map(item => item.src));
+    clearFilters();
+    change(() => items.unshift(...[...librarySelection].filter(([src]) => !existing.has(src)).map(([src, ratio]) => ({
+      src, ratio, title: '', category: batchCategory.value.trim(), caption: '', featured: true,
+    }))));
+    dialog.close();
   };
   button('close').onclick = () => dialog.close();
   save.onclick = async () => {

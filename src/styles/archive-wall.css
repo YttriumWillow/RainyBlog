@@ -142,6 +142,7 @@ html:has(.archive-wall) #below-shelf { scroll-margin-top: calc(var(--header-h) +
   padding: calc(.5 * var(--plank));
   background: var(--paper);
 }
+[data-mode="2d"] .flat-cell[data-flat-idle] { display: none; }
 [data-mode="2d"] .flat-cell .flat-shelf {
   height: 100%;
   border: 1px solid var(--ink-3);

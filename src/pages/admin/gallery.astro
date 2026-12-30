@@ -92,7 +92,16 @@ const gallery = await readGallery();
           <h2 id="library-title">已上传的图片</h2>
           <button type="button" data-close aria-label="关闭">×</button>
         </header>
+        <div class="photo-controls">
+          <label class="photo-search">搜索文件名
+            <input type="search" data-library-query placeholder="输入关键词" autocomplete="off" />
+          </label>
+        </div>
         <div class="media-grid" data-tiles></div>
+        <div class="photo-pagination">
+          <span data-library-count role="status"></span>
+          <button type="button" data-library-more hidden>显示更多</button>
+        </div>
         <footer>
           <span data-selected role="status"></span>
           <button type="button" data-confirm class="media-primary" disabled>加入画廊</button>

@@ -1,8 +1,8 @@
 ---
-import 'katex/dist/katex.min.css';
 import '../../styles/markdown.css';
 import '../../styles/reader.css';
 import Icon from '../../components/Icon.astro';
+import MarkdownStyles from '../../components/MarkdownStyles.astro';
 import { connections } from '../../lib/content/relations';
 import ReadingConnections from '../../components/ReadingConnections.astro';
 import Toc from '../../components/Toc.astro';
@@ -62,6 +62,7 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
   hero={post.data.hero}
   publishedTime={post.data.publishedAt ?? post.data.date}
 >
+  <MarkdownStyles slot="head" html={html} />
   <div class="article-shell wrap" data-reading-page>
     <article class="article" data-reader-id={listed ? post.id : undefined}>
       <div class="reader-progress" role="progressbar" aria-label="本文阅读进度" aria-valuenow="0" data-reader-progress hidden></div>
@@ -112,7 +113,7 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
       {tocHeadings.length > 0 && <Toc headings={tocHeadings} compact />}
 
       {/* set:html：把渲染好的 HTML 原样放进这个 div（内容是我们自己渲染的，安全） */}
-      <div class="reader-text"><div class="prose" set:html={html} /></div>
+      <div class="reader-text"><div class="prose" data-markdown-content set:html={html} /></div>
 
       {listed && (
         <div class="reader-controls" data-reader-controls hidden>
@@ -224,7 +225,7 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
 </style>
 
 <script>
-  import '../../scripts/markdown-code.js';
+  import '../../scripts/markdown-resources';
   import '../../lib/reader';
   import { onPage } from '../../lib/page';
   onPage('[data-article-actions]', (root, signal) => {

@@ -3,6 +3,7 @@ import '../styles/archive-wall.css';
 import '../styles/flat-shelf.css';
 import { arrangeLibrary, fittingStyle, flatSpine, flatStyle, makeScene } from '../lib/archive-wall/library';
 import { loadLibrary } from '../lib/archive-wall/source';
+import type { VolumeNote } from '../lib/archive-wall/volume';
 import { printArea } from '../lib/archive-wall/display';
 import { BOARD_THICKNESS, TIER_HEIGHT, type SceneryCell } from '../lib/archive-wall/path';
 import { seriesPath } from '../lib/series';
@@ -23,6 +24,22 @@ const { source, config } = await loadLibrary(posts);
 const { bays, categories } = arrangeLibrary(source, config);
 const model = makeScene(bays);
 const byId = new Map(posts.map(post => [post.id, post]));
+const notes: Record<string, VolumeNote> = Object.fromEntries(bays.flatMap(({ volumes, layout }) =>
+  volumes.map(({ entry, visual, series }, i) => {
+    const { data, body } = byId.get(entry.id)!;
+    const summary = data.description || plain(body);
+    const print = printArea(layout.books[i].height);
+    return [entry.id, {
+      date: entry.date, minutes: readingMinutes(entry.words),
+      category: entry.category, categoryUrl: categoryUrl(entry.category),
+      summary: summary.length > 140 ? [...summary].slice(0, 140).join('') + '…' : summary,
+      tags: data.tags.length ? data.tags.map(tag => [tag, tagUrl(tag)] as [string,string]) : undefined,
+      series: series && `${series.name} · 第 ${series.number} 卷`,
+      hero: data.hero ? previewSrc(data.hero) : undefined, focus: data.heroFocus,
+      cover: visual.cover && { ...visual.cover, src: previewSrc(visual.cover.src), ratio: `${print.width}/${print.height}` },
+    } satisfies VolumeNote] as const;
+  })
+));
 const pad = (n: number) => String(n).padStart(2, '0');
 const firstBay = bays[0];
 const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
@@ -87,11 +104,8 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
                 ))}
                 {volumes.map(({ entry, visual, series }, j) => {
                   const post = byId.get(entry.id)!;
-                  const { data: { title, tags, description } } = post;
-                  const summary = description || plain(post.body);
+                  const { data: { title, tags } } = post;
                   const { style, columns } = flatSpine(layout.books[j], layout, title, visual.band, series);
-                  const print = printArea(layout.books[j].height);
-                  const focus = visual.cover?.fit === 'contain' ? 50 : visual.cover?.focus ?? 50;
                   return (
                     <a class="shelf-book flat-book" href={postUrl(post)} data-book={post.id}
                       data-edition={post.data.updatedAt ? lastChange(post.data) : undefined}
@@ -106,32 +120,6 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
                       </i>}
                       <i class="reading-mark" aria-hidden="true"></i>
                       <i class="shelf-flags" aria-hidden="true"></i>
-                      <template>
-                        <div class="volume-copy">
-                          {post.data.hero && <img class="volume-hero" src={previewSrc(post.data.hero)} alt=""
-                            style={`object-position:50% ${post.data.heroFocus ?? 50}%`} referrerpolicy="no-referrer" />}
-                          {visual.cover && <img class="volume-cover" data-src={previewSrc(visual.cover.src)}
-                            data-cover-style={visual.cover.style}
-                            style={`aspect-ratio:${print.width}/${print.height};object-fit:${visual.cover.fit ?? 'cover'};object-position:${focus}% ${focus}%`}
-                            alt={title + '的封面'} referrerpolicy="no-referrer" hidden />}
-                          <div class="volume-meta">
-                            <a href={categoryUrl(category)} data-astro-reload>{category}</a>
-                            <time datetime={entry.date}>{entry.date}</time>
-                            <span>约 {readingMinutes(entry.words)} 分钟</span>
-                          </div>
-                          {series && <div class="volume-set">{series.name} · 第 {series.number} 卷</div>}
-                          <h2>{title}</h2>
-                          <p>{summary.length > 140 ? [...summary].slice(0, 140).join('') + '…' : summary}</p>
-                          {tags.length > 0 && <div class="volume-tags">
-                            {tags.map(tag => <a href={tagUrl(tag)}>{'#'}{tag}</a>)}
-                          </div>}
-                        </div>
-                        <div class="volume-actions">
-                          <a class="volume-read" href={postUrl(post)}><span>阅读全文</span><Icon name="arrow-right" /></a>
-                          <button type="button" data-save-book aria-pressed="false">稍后读</button>
-                          <button type="button" data-forget-book hidden>清除记录</button>
-                        </div>
-                      </template>
                     </a>
                   );
                 })}
@@ -152,7 +140,24 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
           <button type="button" data-copy>复制定位链接</button>
           <button type="button" data-close aria-label="放回书架" title="放回书架 (Esc)">×</button>
         </div>
-        <div class="volume-info"></div>
+        <div class="volume-info">
+          <div class="volume-copy"></div>
+          <div class="volume-actions">
+            <a class="volume-read"><span>阅读全文</span><Icon name="arrow-right" /></a>
+            <button type="button" data-save-book aria-pressed="false">稍后读</button>
+            <button type="button" data-forget-book hidden>清除记录</button>
+          </div>
+        </div>
+        <template data-volume-template>
+          <div class="volume-meta">
+            <a data-astro-reload></a><time></time><span></span>
+          </div>
+          <div class="volume-set"></div>
+          <h2></h2>
+          <p></p>
+          <div class="volume-tags"></div>
+        </template>
+        <script type="application/json" data-volume-notes is:inline set:html={JSON.stringify(notes).replace(/</g, '\\u003c')} />
       </aside>
 
       <div class="shelf-controls">

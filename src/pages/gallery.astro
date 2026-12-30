@@ -60,6 +60,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
     {images.length > 0 && <dialog class="photo-viewer" aria-label="大图浏览">
       <div class="photo-stage photo-browser-stage">
         <img alt="" data-photo draggable="false" />
+        <span data-photo-loading role="status" hidden>正在加载图片…</span>
         <span data-photo-error role="status" hidden>图片暂时无法加载</span>
       </div>
       <button type="button" class="photo-close" data-photo-close aria-label="关闭大图" autofocus>×</button>
@@ -84,28 +85,43 @@ const pad = (n: number) => String(n).padStart(2, '0');
   </div>
 </Base>
 
+<style>
+  [data-photo-loading], [data-photo-error] {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    pointer-events: none;
+    text-align: center;
+  }
+</style>
+
 <script>
   import { navigate } from 'astro:transitions/client';
   import { onPage } from '../lib/page';
   import { bindPhotoBrowser, copyPhotoLink, photoLink } from '../scripts/photo-browser';
+  import { createGalleryPrefetch } from '../lib/gallery-prefetch';
   onPage<HTMLDialogElement>('.photo-viewer', (viewer, signal) => {
     const galleryUrl = location.pathname + location.search;
     const prints = [...document.querySelectorAll<HTMLAnchorElement>('.gallery-print')];
+    const prefetch = createGalleryPrefetch(prints.map(print => print.href));
     const img = viewer.querySelector<HTMLImageElement>('[data-photo]')!;
     const position = viewer.querySelector<HTMLElement>('[data-photo-index]');
     const closeButton = viewer.querySelector<HTMLButtonElement>('[data-photo-close]')!;
     const error = viewer.querySelector<HTMLElement>('[data-photo-error]')!;
+    const loading = viewer.querySelector<HTMLElement>('[data-photo-loading]')!;
     const original = viewer.querySelector<HTMLAnchorElement>('[data-photo-original]')!;
     const credit = viewer.querySelector<HTMLAnchorElement>('[data-credit-link]')!;
     const name = viewer.querySelector('h2')!;
     const caption = viewer.querySelector('p')!;
     let index = 0;
+    let displaySrc = '';
     function show(i: number, push = false) {
       index = (i + prints.length) % prints.length;
       const print = prints[index];
       browser.reset();
       status.textContent = '';
       error.hidden = true;
+      loading.hidden = false;
       img.hidden = false;
       name.textContent = print.dataset.title || '无题';
       caption.textContent = print.dataset.caption || '';
@@ -115,7 +131,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
       if (print.dataset.credit) credit.href = print.dataset.credit;
       else credit.removeAttribute('href');
       img.alt = caption.textContent || name.textContent;
-      img.src = print.href;
+      displaySrc = prefetch.select(index);
+      img.src = displaySrc;
       if (position) position.textContent = `${index+1} / ${prints.length}`;
       if (!viewer.open) viewer.showModal();
       if (push) {
@@ -125,7 +142,24 @@ const pad = (n: number) => String(n).padStart(2, '0');
         });
       } else if (location.hash !== '#' + print.id) history.replaceState(history.state, '', '#' + print.id);
     }
-    img.onerror = () => { img.hidden = true; error.hidden = false; };
+    img.onload = () => {
+      if (!viewer.open || img.getAttribute('src') !== displaySrc) return;
+      loading.hidden = true;
+      error.hidden = true;
+      prefetch.loaded(index);
+    };
+    img.onerror = () => {
+      if (!viewer.open || img.getAttribute('src') !== displaySrc) return;
+      if (displaySrc.startsWith('blob:')) {
+        prefetch.invalidate(prints[index].href);
+        displaySrc = prints[index].href;
+        img.src = displaySrc;
+        return;
+      }
+      loading.hidden = true;
+      img.hidden = true;
+      error.hidden = false;
+    };
     prints.forEach((link, i) => link.onclick = (event) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -138,6 +172,10 @@ const pad = (n: number) => String(n).padStart(2, '0');
       if (event.target === viewer) viewer.close();
     };
     viewer.onclose = () => {
+      prefetch.clear();
+      img.removeAttribute('src');
+      displaySrc = '';
+      loading.hidden = true;
       if (signal.aborted || location.pathname + location.search !== galleryUrl) return;
       if (history.state?.photo) history.back();
       else if (location.hash.startsWith('#photo-')) {
@@ -170,7 +208,9 @@ const pad = (n: number) => String(n).padStart(2, '0');
     }
     window.addEventListener('popstate', restorePhoto, { signal });
     signal.addEventListener('abort', () => {
+      prefetch.clear();
       prints.forEach(print => { print.onclick = null; });
+      img.onload = null;
       img.onerror = null;
       viewer.onclick = null;
       viewer.onkeydown = null;

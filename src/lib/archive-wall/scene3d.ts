@@ -1,8 +1,9 @@
 import * as T from 'three';
-import { Drawing } from './geometry';
+import { scenePixelRatio } from './startup';
+import { SceneArt, type Drawing } from './geometry';
 import { loadSpineFont } from './lettering';
 import { scenerySketch } from './scenery';
-import { BOOK_DEPTH as DEPTH, fitCover, printArea } from './display';
+import { BOOK_DEPTH as DEPTH, fitCover, printArea, type DecorKind } from './display';
 import { previewSrc } from '../images';
 import type { SceneBay, SceneModel, ShelfItems as Items } from './library';
 import { BOARD_THICKNESS as B, TIER_HEIGHT as H } from './path';
@@ -83,12 +84,12 @@ function paletteOf(canvas: HTMLCanvasElement) {
   };
 }
 
-function addVolume(art: Drawing, baseArt: Drawing, bay: SceneBay, j: number) {
+function addVolume(art: Drawing, baseArt: Drawing, bay: SceneBay, j: number, passing: boolean) {
   const book = bay.books[j], label = bay.labels[j];
   const floor = -bay.y - H + B / 2;
   const group = art.group;
   group.userData.book = label.id;
-  const cover = art.volume(book.widthUnits, book.height, label, book.tilt === 'flat');
+  const cover = art.volume(book.widthUnits, book.height, label, book.tilt === 'flat', passing);
   const { angle, x, y } = restPose(book);
   const base = new T.Vector3(bay.x + B/2 + x, floor + y, -DEPTH/2 - 16);
   const shadow = baseArt.wash(book.width + 45, DEPTH + 50, [base.x + 8, floor + .35, base.z], true);
@@ -103,12 +104,12 @@ type Volume = ReturnType<typeof addVolume>;
 type Hit = { index: number; book?: string };
 
 /** 每层连续横梁、错缝隔板和相邻格的小物件。只实例化镜头附近的层。 */
-function buildRow(scene: T.Scene, model: SceneModel, row: number, background: SceneModel['scenery']) {
-  const drawings: { art: Drawing; index: number }[] = [];
-  function drawing(index: number) {
-    const art = new Drawing(new T.Group());
+function buildRow(scene: T.Scene, model: SceneModel, row: number, background: SceneModel['scenery'], passing: boolean, pool: SceneArt) {
+  const drawings: { art: Drawing; index: number; kind?: DecorKind }[] = [];
+  function drawing(index: number, kind?: DecorKind) {
+    const art = pool.take(kind);
     art.group.userData.index = index;
-    drawings.push({ art, index });
+    drawings.push({ art, index, kind });
     scene.add(art.group);
     return art;
   }
@@ -140,10 +141,9 @@ function buildRow(scene: T.Scene, model: SceneModel, row: number, background: Sc
     const sketch = scenerySketch(cell);
     if (!sketch) continue;
     const { kind, center, seed } = sketch;
-    const art = drawing(-2);
+    const art = drawing(-2, kind === 'lamp' ? kind : undefined);
     art.group.position.set(center, floor, -105);
-    if (kind === 'lamp') art.decor(kind);
-    else art.sketch(kind, seed);
+    if (kind !== 'lamp') art.sketch(kind, seed);
   }
   const nodes = bays.flatMap((bay) => {
     const x = bay.x + B/2;
@@ -154,13 +154,12 @@ function buildRow(scene: T.Scene, model: SceneModel, row: number, background: Sc
       art.wash(104, 45, [mid, floor + .25, -18], true);
     }
     for (const item of bay.decors) {
-      const decor = drawing(bay.index);
+      const decor = drawing(bay.index, item.kind);
       const dx = x + item.x + item.width/2;
       decor.group.position.set(dx, floor, -100);
-      decor.decor(item.kind);
       art.wash(item.width * 1.6, 125, [dx + 7, floor + .3, -100], true);
     }
-    return bay.books.map((_, j) => addVolume(drawing(bay.index), art, bay, j));
+    return bay.books.map((_, j) => addVolume(drawing(bay.index), art, bay, j, passing));
   });
   const solids: T.Mesh[] = [];
   for (const { art } of drawings) {
@@ -170,7 +169,7 @@ function buildRow(scene: T.Scene, model: SceneModel, row: number, background: Sc
       }
     });
   }
-  return { drawings, nodes, solids };
+  return { drawings, nodes, solids, passing };
 }
 
 interface Reader {
@@ -188,6 +187,7 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
   let jacket: HTMLImageElement | undefined;
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const world = new T.Scene();
+  const pool = new SceneArt();
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, CAMERA_DISTANCE * 2);
   const rows = new Map<number, ReturnType<typeof buildRow>>();
   const sceneryByRow = new Map<number, SceneModel['scenery']>();
@@ -203,6 +203,8 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
   let palette = paletteOf(canvas);
   world.background = palette.paper;
   let width = 0, height = 0, focused = 0;
+  let lowPower = false;
+  let destination: number | undefined;
   let center = cameraOnPath(bays, 0);
   let selected: string | null = null, hovered: string | null = null;
   let marked: string | null = null;
@@ -235,6 +237,7 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
   }
   function clearRows() {
     for (const row of rows.values()) for (const { art } of row.drawings) art.dispose();
+    pool.dispose();
     rows.clear();
     visible = [];
   }
@@ -286,18 +289,26 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
     const end = Math.min(Math.ceil(bays.length / 2), Math.ceil(row) + radius);
     for (const [i, layer] of rows) {
       if (i < start || i > end) {
-        for (const { art } of layer.drawings) art.dispose();
+        for (const { art, kind } of layer.drawings) pool.release(art, kind);
         rows.delete(i);
       }
     }
     for (let i = start; i <= end; i++) {
-      if (rows.has(i)) continue;
-      const fonts = reader && i >= 0
-        ? loadSpineFont(bays.slice(i * 2, i * 2 + 2).flatMap(bay => bay.labels.map(label => label.title)))
-        : undefined;
-      const layer = buildRow(world, model, i, sceneryByRow.get(i) ?? []);
-      for (const { art } of layer.drawings) art.theme(palette);
-      rows.set(i, layer);
+      // 长距离定位途中只用低分辨率书脊，不为一闪而过的层请求字形。
+      // 目标附近照常绘制。若中途被拖动或滚轮打断，就地恢复清晰字形。
+      const passing = destination !== undefined && Math.abs(i - destination) > radius + 1;
+      const existing = rows.get(i);
+      if (existing && (!existing.passing || passing)) continue;
+      const layer = existing ?? buildRow(world, model, i, sceneryByRow.get(i) ?? [], passing, pool);
+      if (!existing) {
+        for (const { art } of layer.drawings) art.theme(palette);
+        rows.set(i, layer);
+      } else {
+        layer.passing = false;
+        for (const { art } of layer.drawings) art.reprint?.();
+      }
+      if (passing || !reader || i < 0) continue;
+      const fonts = loadSpineFont(bays.slice(i * 2, i * 2 + 2).flatMap(bay => bay.labels.map(label => label.title)));
       void fonts?.then(loaded => {
         if (!loaded || rows.get(i) !== layer) return;
         for (const { art } of layer.drawings) art.reprint?.();
@@ -502,9 +513,10 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
       render(performance.now());
       if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost');
     },
-    resize() {
+    resize(economy = lowPower) {
+      lowPower = economy;
       const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-      const ratio = Math.min(devicePixelRatio, 2);
+      const ratio = scenePixelRatio(w, h, devicePixelRatio, lowPower);
       if (w === width && h === height && renderer.getPixelRatio() === ratio) return;
       width = w;
       height = h;
@@ -512,7 +524,8 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
       renderer.setSize(width, height, false);
       refreshPointer();
     },
-    move(value: ShelfCamera, index: number, resetBooks = false) {
+    move(value: ShelfCamera, index: number, resetBooks = false, targetRow?: number) {
+      destination = targetRow;
       if (resetBooks) {
         for (const row of rows.values()) for (const n of row.nodes) {
           if (n.id !== selected) n.t = n.hover = 0;

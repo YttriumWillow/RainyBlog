@@ -25,6 +25,22 @@ export interface ShelfCamera {
   zoom: number;
 }
 
+/** 拖动可以在直线定位的半途接手，按当前层实际的隔板位置判断抓到哪一格。 */
+export function bayUnderCamera(bays: BayLayout[], camera: ShelfCamera) {
+  const i = Math.round(camera.row) * 2;
+  const first = bays[i], second = bays[i + 1];
+  if (!second) return first.index;
+  const left = first.col === 0 ? first : second;
+  const right = first.col === 1 ? first : second;
+  return camera.cx < right.x ? left.index : right.index;
+}
+
+/** 正视画面多保留上下各一层，宽高比改变或越层飞行时按当前镜头重新取景。 */
+export function flatWindow(centerY: number, screenHeight: number, scale: number) {
+  const half = screenHeight / (2 * scale);
+  return { first: Math.floor((centerY - half) / TIER_HEIGHT) - 1, last: Math.floor((centerY + half) / TIER_HEIGHT) + 1 };
+}
+
 /** 滚轮的连续进度只在这里换算。定向移动不对格子序号插值。 */
 export function cameraOnPath(bays: BayLayout[], progress: number): ShelfCamera {
   const { cx, cy, row } = cameraCenterAt(progress, bays);

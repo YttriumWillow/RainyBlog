@@ -1,11 +1,16 @@
-// 编辑器替换预览内容后仍可复制，折叠时也从 DOM 读取完整的源代码。
-const enableCodeTools = () => { document.documentElement.dataset.codeTools = ''; };
-enableCodeTools();
-document.addEventListener('astro:after-swap', enableCodeTools);
+import { enhanceCodeFormatting } from './markdown-plus';
+
+/** @param {HTMLElement} root */
+export function enhanceCode(root) {
+  root.dataset.codeTools = '';
+  enhanceCodeFormatting(root);
+}
+
+// 折叠或替换预览后仍从当前代码块读取完整源代码。
 const resets = new WeakMap();
 document.addEventListener('click', async (event) => {
   const button = event.target instanceof Element && event.target.closest('[data-copy-code], [data-wrap-code]');
-  if (!button) return;
+  if (!button || !button.closest('[data-code-tools]')) return;
   const code = button.closest('.markdown-code')?.querySelector('pre code');
   if (!code) return;
   if (button.hasAttribute('data-wrap-code')) {
@@ -34,5 +39,3 @@ document.addEventListener('click', async (event) => {
     button.setAttribute('aria-label', '复制代码');
   }, 1800));
 });
-
-import './markdown-plus.ts';

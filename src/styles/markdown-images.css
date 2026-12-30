@@ -1,0 +1,10 @@
+@import './photo-browser.css';
+
+.prose img[data-lightbox] { cursor: zoom-in; }
+.prose img[data-lightbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.markdown-lightbox { position: fixed; inset: 0; margin: auto; max-width: min(96vw, 100rem); max-height: 96vh; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); padding: 1rem; }
+.markdown-lightbox::backdrop { background: #161616b8; }
+.markdown-lightbox button { display: block; margin-left: auto; cursor: pointer; padding: .4rem .7rem; }
+.markdown-lightbox figure { margin: 0; text-align: center; }
+.markdown-lightbox img { display: block; max-width: 90vw; max-height: 76vh; object-fit: contain; margin: auto; }
+.markdown-lightbox figcaption { padding: .5rem; overflow-wrap: anywhere; }
