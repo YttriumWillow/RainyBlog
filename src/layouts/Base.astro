@@ -84,7 +84,11 @@ const reading = !noindex && /^\/(?:gallery\/|archive\/|about\/|p\/.+|posts\/.+)?
         // 服务器返回的默认纸色是浅色，切页截图前就沿用读者选择的主题。
         event.newDocument.documentElement.dataset.theme = document.documentElement.dataset.theme;
         // 路由在页面脚本启动前就会恢复滚动位置，先为整个书架预留高度。
-        event.newDocument.querySelector('[data-archive-wall]:has([data-shelf-model])')?.classList.add('entering');
+        const wall = event.newDocument.querySelector<HTMLElement>('[data-archive-wall]:has([data-shelf-model])');
+        if (wall) {
+          wall.classList.add('entering');
+          wall.dataset.restoring = String(event.navigationType === 'traverse');
+        }
       });
       document.addEventListener('astro:after-swap', () => {
         if (!location.hash && document.activeElement === document.body) {

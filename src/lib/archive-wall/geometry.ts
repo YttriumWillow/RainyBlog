@@ -222,6 +222,7 @@ export class Drawing {
     let seal: T.Mesh | undefined;
     let marker: T.Mesh | undefined;
     let finishedMark: T.Mesh | undefined;
+    let fold: T.Mesh | undefined, revision: T.Mesh | undefined;
     // 下载字体期间可以用本机宋体看书。字形就绪时只换印版，保留位置、阴影和取书进度。
     this.reprint = () => {
       const map = spine.material.map!;
@@ -232,7 +233,7 @@ export class Drawing {
         cover.material.map!.needsUpdate = true;
       }
     };
-    return (pull: number, marked: boolean, illustrated = false, finished = false) => {
+    return (pull: number, marked: boolean, illustrated = false, finished = false, saved = false, revised = false) => {
       // 管理器和读到一半的卷册共用书签。读完仅留下小圆印。
       if (marked && !marker) {
         const ribbon = new T.BufferGeometry();
@@ -250,6 +251,22 @@ export class Drawing {
         this.fade = -1;
       }
       if (finishedMark) finishedMark.visible = finished;
+      // 折角和修订印落在书脊两侧，给中央的布签和小圆印留白。
+      if (saved && !fold) {
+        const side = Math.min(w * .32, 14);
+        const corner = new T.BufferGeometry();
+        corner.setAttribute('position', new T.Float32BufferAttribute([0,0,0, -side,0,0, 0,-side,0], 3));
+        fold = this.solid(corner, [r - .8, y - .8, b + .55], tone === 'jiang' ? 'reverse' : 'metal', false);
+        this.line([-side,0,.28, 0,-side,.28], fold, tone === 'jiang' ? 'reverse' : 'fine', .9);
+        this.fade = -1;
+      }
+      if (fold) fold.visible = saved;
+      if (revised && !revision) {
+        revision = this.solid(new T.PlaneGeometry(3.5, 11), [-r + 3.5, y - 9, b + .65],
+          tone === 'jiang' ? 'reverse' : 'accent', false);
+        this.fade = -1;
+      }
+      if (revision) revision.visible = revised;
       if (pull > 0 && illustrated && !frame) {
         frame = this.ink(coverInk(title, id, d, h, true), paper, d, h, [-r-.32,0,0], true);
         this.fade = -1;

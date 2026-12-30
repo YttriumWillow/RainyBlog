@@ -1,26 +1,40 @@
 ---
 import { formatDate, postUrl, type Post } from '../lib/posts';
+import { recentDate } from '../lib/content/recent-date';
 
 interface Props {
   posts: Post[];
+  recent?: boolean;
 }
 
-const { posts } = Astro.props;
+const { posts, recent = false } = Astro.props;
 ---
 
 <ul class="post-list">
   {
-    posts.map((post) => (
+    posts.map((post) => {
+      const display = recent ? recentDate(post.data) : undefined;
+      return (
       <li>
         <a class="post-list__link" href={postUrl(post)}>
-          <time class="post-list__date" datetime={post.data.date.toISOString()}>
-            {formatDate(post.data.date)}
+          <time class="post-list__date" datetime={display?.date ?? post.data.date.toISOString()}>
+            {display && <span class="recent-label">{display.revised ? '已修订' : '新发表'}</span>}
+            {display?.date ?? formatDate(post.data.date)}
           </time>
           <span class="post-list__title">{post.data.title}</span>
           <span class="post-list__meta" title={post.data.category}>{post.data.category}</span>
           {post.data.description && <p class="post-list__desc">{post.data.description}</p>}
         </a>
       </li>
-    ))
+    ); })
   }
 </ul>
+
+<style>
+  .recent-label {
+    display: block;
+    color: var(--ink-2);
+    font-size: 0.7rem;
+    line-height: 1.4;
+  }
+</style>

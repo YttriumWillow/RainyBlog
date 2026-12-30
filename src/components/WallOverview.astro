@@ -24,10 +24,11 @@ const { categories, count, bays } = Astro.props;
     <button type="button" data-wall-close aria-label="关闭书墙总览" title="关闭 (Esc)">×</button>
   </div>
   <div class="overview-tabs" role="group" aria-label="阅读状态">
-    {Object.entries({ all:'全部', unread:'未读', reading:'在读', finished:'已读', recent:'最近阅读' }).map(([key,label])=>(
+    {Object.entries({ all:'全部', unread:'未读', reading:'在读', finished:'已读', saved:'稍后读', recent:'最近阅读' }).map(([key,label])=>(
       <button type="button" data-wall-state={key} aria-pressed={key === 'all' ? 'true' : 'false'}>{label}</button>
     ))}
     <span data-wall-status role="status"></span>
+    <button type="button" data-wall-reset hidden>重置筛选</button>
   </div>
   <div class="overview-body">
     <div class="overview-scroll" tabindex="0" aria-label="各层书架">
@@ -40,7 +41,21 @@ const { categories, count, bays } = Astro.props;
   </div>
   <div class="overview-footer">
     <button type="button" data-wall-last hidden><Icon name="target" /><span></span></button>
+    <button type="button" data-show-prefs aria-haspopup="dialog">书架偏好</button>
     <span>记录仅存于本机</span>
     <button type="button" data-wall-clear hidden>清除记录</button>
   </div>
+  <dialog data-shelf-prefs aria-labelledby="shelf-pref-title">
+    <form method="dialog">
+      <h3 id="shelf-pref-title">书架偏好</h3>
+      <fieldset>
+        <legend>打开首页时</legend>
+        <label><input type="radio" name="shelf-start" value="first" checked /> 从第一格开始</label>
+        <label><input type="radio" name="shelf-start" value="bay" /> 回到上次浏览的书格</label>
+        <label><input type="radio" name="shelf-start" value="book" /> 抽出最近阅读的书</label>
+      </fieldset>
+      <label><input type="checkbox" data-paper-sound /> 抽放书时播放轻微纸张声</label>
+      <footer><span role="status">仅在本机生效</span><button autofocus>完成</button></footer>
+    </form>
+  </dialog>
 </dialog>

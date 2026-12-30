@@ -7,52 +7,21 @@ interface Heading {
 
 interface Props {
   headings: Heading[];
+  compact?: boolean;
 }
 
-const { headings } = Astro.props;
-const items = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const { headings, compact = false } = Astro.props;
+const Container = compact ? 'details' : 'div';
 ---
 
-<nav class="toc" aria-label="目录">
-  <p class="toc__title">目录</p>
-  <ul>
-    {
-      items.map((h) => (
-        <li>
-          <a href={`#${h.slug}`} class:list={[h.depth === 3 && 'depth-3']}>
-            {h.text}
-          </a>
-        </li>
-      ))
-    }
-  </ul>
-</nav>
-
-<script>
-  import { onPage } from '../lib/page';
-  onPage('.toc', (root, signal) => {
-    const links = [...root.querySelectorAll<HTMLAnchorElement>('a')];
-    const byId = new Map(links.map((link) => [decodeURIComponent(link.hash.slice(1)), link]));
-    const targets = [...byId.keys()]
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => !!el);
-
-    const setCurrent = (id: string | null) => {
-      for (const link of links) {
-        const active = id !== null && byId.get(id) === link;
-        if (active) link.setAttribute('aria-current', 'true');
-        else link.removeAttribute('aria-current');
-      }
-    };
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((e) => e.isIntersecting);
-        if (visible.length > 0) setCurrent(visible[0].target.id);
-      },
-      { rootMargin: '-12% 0px -70% 0px', threshold: 0 },
-    );
-    targets.forEach((el) => observer.observe(el));
-    signal.addEventListener('abort', () => observer.disconnect());
-  });
-</script>
+<Container class={compact ? 'reader-contents' : 'toc reader-toc'} data-reader-contents={compact ? '' : undefined}>
+  {compact && <summary>目录<span data-reader-chapter></span></summary>}
+  <nav class={compact ? 'reader-contents__nav' : undefined} aria-label="文章目录">
+    {!compact && <p class="toc__title">目录</p>}
+    <ul>
+      {headings.map(({ depth, slug, text }) => (
+        <li><a href={`#${encodeURIComponent(slug)}`} data-reader-heading={slug} class:list={[depth === 3 && 'depth-3']}>{text}</a></li>
+      ))}
+    </ul>
+  </nav>
+</Container>

@@ -8,6 +8,7 @@ import { BOARD_THICKNESS, TIER_HEIGHT, type SceneryCell } from '../lib/archive-w
 import { seriesPath } from '../lib/series';
 import { previewSrc } from '../lib/images';
 import { plain } from '../lib/content/search';
+import { lastChange } from '../lib/content/publication';
 import { categoryUrl, postUrl, readingMinutes, tagUrl, type Post } from '../lib/posts';
 import Icon from './Icon.astro';
 import WallOverview from './WallOverview.astro';
@@ -52,6 +53,7 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
       <div class="shelf-heading">
         <p class="shelf-number"><span data-bay-index>01</span><i></i>{pad(bays.length)}</p>
         <h1><span class="shelf-category">{firstBay.category}</span><small class="shelf-count">{firstBay.count} 篇</small></h1>
+        <a class="shelf-resume" data-continue-book hidden><i aria-hidden="true"></i><span></span></a>
         <span class="shelf-status" role="status"></span>
       </div>
 
@@ -92,6 +94,7 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
                   const focus = visual.cover?.fit === 'contain' ? 50 : visual.cover?.focus ?? 50;
                   return (
                     <a class="shelf-book flat-book" href={postUrl(post)} data-book={post.id}
+                      data-edition={post.data.updatedAt ? lastChange(post.data) : undefined}
                       data-diamond={visual.trim === 'diamond' || undefined} data-featured={visual.featured || undefined}
                       data-tone={visual.tone} data-tilt={visual.tilt} data-band={visual.band || undefined} style={style}
                       aria-label={title} title={title} data-series-name={series?.name}
@@ -102,6 +105,7 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
                         <svg viewBox="0 0 100 12" preserveAspectRatio="none"><path d={seriesPath(series.index)} /></svg>
                       </i>}
                       <i class="reading-mark" aria-hidden="true"></i>
+                      <i class="shelf-flags" aria-hidden="true"></i>
                       <template>
                         <div class="volume-copy">
                           {post.data.hero && <img class="volume-hero" src={previewSrc(post.data.hero)} alt=""
@@ -124,6 +128,7 @@ const cellStyle = ({ x, y, w }: SceneryCell) => `--x:${x};--y:${y};--w:${w}`;
                         </div>
                         <div class="volume-actions">
                           <a class="volume-read" href={postUrl(post)}><span>阅读全文</span><Icon name="arrow-right" /></a>
+                          <button type="button" data-save-book aria-pressed="false">稍后读</button>
                           <button type="button" data-forget-book hidden>清除记录</button>
                         </div>
                       </template>

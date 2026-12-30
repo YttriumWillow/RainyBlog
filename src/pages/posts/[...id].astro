@@ -1,6 +1,7 @@
 ---
 import 'katex/dist/katex.min.css';
 import '../../styles/markdown.css';
+import '../../styles/reader.css';
 import Icon from '../../components/Icon.astro';
 import { connections } from '../../lib/content/relations';
 import ReadingConnections from '../../components/ReadingConnections.astro';
@@ -39,6 +40,7 @@ if (!post) {
 // 正文在这里渲染（请求时），和 Astro 构建时用的是同一套管线
 const all = await getPublishedPosts();
 const { html, headings } = await renderPost(post, all);
+const tocHeadings = headings.filter(({ depth, slug }) => slug && slug !== 'footnote-label' && (depth === 2 || depth === 3));
 const links = connections(post,all);
 const words = countWords(post.body);
 const minutes = readingMinutes(words);
@@ -60,13 +62,16 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
   hero={post.data.hero}
   publishedTime={post.data.publishedAt ?? post.data.date}
 >
-  <div class="article-shell wrap">
+  <div class="article-shell wrap" data-reading-page>
     <article class="article" data-reader-id={listed ? post.id : undefined}>
+      <div class="reader-progress" role="progressbar" aria-label="本文阅读进度" aria-valuenow="0" data-reader-progress hidden></div>
       <div class="article-actions" data-article-actions>
         <a class="article__back" href={listed ? `/?book=${encodeURIComponent(post.id)}` : '/'}>
           <Icon name="arrow-left" /> 回到书架
         </a>
+        {listed && <button type="button" data-save-for-later aria-pressed="false" hidden>稍后读</button>}
         <button type="button" data-share hidden><Icon name="share" /> 分享</button>
+        <button type="button" data-reader-settings-open hidden>阅读设置</button>
         {showEdit && (
           <a data-edit href={`/admin/posts/${encodeURIComponent(post.id)}/`} data-astro-reload>
             <Icon name="edit" /> 编辑
@@ -104,8 +109,10 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
         </div>
       </header>
 
+      {tocHeadings.length > 0 && <Toc headings={tocHeadings} compact />}
+
       {/* set:html：把渲染好的 HTML 原样放进这个 div（内容是我们自己渲染的，安全） */}
-      <div class="prose" set:html={html} />
+      <div class="reader-text"><div class="prose" set:html={html} /></div>
 
       {listed && (
         <div class="reader-controls" data-reader-controls hidden>
@@ -146,9 +153,45 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
           )
         }
       </footer>
+
+      <dialog class="reader-settings" data-reader-settings aria-labelledby="reader-settings-title">
+        <form method="dialog">
+          <header>
+            <h2 id="reader-settings-title">阅读设置</h2>
+            <button type="submit" autofocus>关闭</button>
+          </header>
+          <label>字号 <select name="size">
+            <option value="default">随站点</option><option value="small">小些</option>
+            <option value="large">大些</option><option value="largest">再大一些</option>
+          </select></label>
+          <label>行距 <select name="leading">
+            <option value="default">随站点</option><option value="tight">紧凑</option><option value="loose">舒展</option>
+          </select></label>
+          <label>正文宽度 <select name="measure">
+            <option value="default">随站点</option><option value="narrow">窄</option><option value="wide">宽</option>
+          </select></label>
+          <label>纸色 <select name="paper">
+            <option value="default">随主题</option><option value="warm">暖纸</option><option value="plain">素纸</option>
+          </select></label>
+          <footer>
+            <button type="button" data-reader-settings-reset>恢复默认</button>
+            <button type="button" data-reader-immerse>进入沉浸</button>
+          </footer>
+          <p class="reader-settings__status" data-reader-settings-status role="status"></p>
+        </form>
+      </dialog>
+      <button type="button" class="reader-immerse-exit" data-reader-immerse-exit hidden>退出沉浸</button>
+      <span class="reader-notice" data-reader-notice role="status"></span>
+      <template data-section-copy>
+        <button type="button" class="reader-section-copy">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m10 13.5 4-4m-6.2 5.8-1.1 1.1a3.2 3.2 0 0 1-4.5-4.5l3.7-3.7a3.2 3.2 0 0 1 4.5 0m5.8.5 1.1-1.1a3.2 3.2 0 0 1 4.5 4.5l-3.7 3.7a3.2 3.2 0 0 1-4.5 0" transform="rotate(-13 12 12)" />
+          </svg>
+        </button>
+      </template>
     </article>
 
-    {headings.length > 1 && <Toc headings={headings} />}
+    {tocHeadings.length > 0 && <Toc headings={tocHeadings} />}
   </div>
 </Base>
 
@@ -169,13 +212,14 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
   .reader-controls button { min-height: 2.5rem; }
   .reader-controls [data-forget] { color: var(--ink-2); }
   .reader-resume:hover, .reader-controls button:hover { text-decoration: underline; text-underline-offset: .25em; }
-  .article-actions { display: flex; align-items: center; gap: clamp(.65rem, 3vw, 1.25rem); position: relative; }
+  .article-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem clamp(.6rem, 2vw, 1rem); position: relative; }
   .article-actions .article__back { margin-right: auto; }
-  [data-share]:not([hidden]), [data-edit] {
-    display: inline-flex; align-items: center; gap: .38rem; padding-block: .4rem;
+  .article-actions > button:not([hidden]), [data-edit] {
+    display: inline-flex; align-items: center; gap: .38rem; min-height: 2.75rem;
     font: .84rem/1.6 var(--font-sans); color: var(--ink-2); text-decoration: none; cursor: pointer;
   }
-  .article-actions :is([data-share], [data-edit]):hover { color: var(--accent-ink); }
+  .article-actions :is(button, [data-edit]):hover, [data-save-for-later][aria-pressed='true'] { color: var(--accent-ink); }
+  [data-save-for-later][aria-pressed='true'] { text-decoration: underline; text-underline-offset: .25em; }
   [data-share-status] { position: absolute; top: 100%; right: 0; color: var(--ink-2); font-size: .78rem; }
 </style>
 
@@ -201,15 +245,18 @@ if (!listed) Astro.response.headers.set('Cache-Control', 'private, no-store');
           if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return;
         }
       }
+      let message: string;
       try {
         await navigator.clipboard.writeText(data.url);
-        status.textContent = '链接已复制';
-      } catch { status.textContent = '请手动复制地址栏链接'; }
-      if (!signal.aborted) timer = window.setTimeout(() => { status.textContent = ''; }, 2600);
-    });
+        message = '链接已复制';
+      } catch { message = '请手动复制地址栏链接'; }
+      if (signal.aborted) return;
+      status.textContent = message;
+      timer = window.setTimeout(() => { status.textContent = ''; }, 2600);
+    }, { signal });
   });
-  onPage<HTMLImageElement>('.article__hero', hero => {
-    hero.onerror = () => hero.remove();
+  onPage<HTMLImageElement>('.article__hero', (hero, signal) => {
+    hero.addEventListener('error', () => hero.remove(), { signal, once: true });
     if (hero.complete && !hero.naturalWidth) hero.remove();
   });
 </script>

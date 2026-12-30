@@ -2,6 +2,8 @@ import { readState, type ReadingMark } from '../reading-log';
 import { position } from './path';
 
 type Book = HTMLAnchorElement;
+// 只在当前标签页的站内切页期间保留筛选。关闭页面不会把查询词写进浏览器存储。
+let lastSelection: { query: string; category: string; state: string; bay: number; shelf: number; list: number } | undefined;
 interface OverviewOptions {
   root: HTMLElement;
   signal: AbortSignal;
@@ -22,6 +24,7 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
   const category = get<HTMLSelectElement>('[data-wall-category]');
   const random = get<HTMLButtonElement>('[data-wall-random]');
   const forget = get<HTMLButtonElement>('[data-wall-clear]');
+  const reset = get<HTMLButtonElement>('[data-wall-reset]');
   const back = get<HTMLButtonElement>('[data-wall-last]');
   const tabs = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-wall-state]'));
   const list = get('[data-wall-list]');
@@ -30,8 +33,15 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
   const paper = get('.overview-scroll');
   const pad = (index: number) => String(index + 1).padStart(2, '0');
   let state = 'all';
+  function remember() {
+    lastSelection = {
+      query: query.value, category: category.value, state,
+      bay: current(), shelf: paper.scrollTop, list: list.scrollTop,
+    };
+  }
 
   function jump(index: number, book?: Book) {
+    remember();
     dialog.close();
     go(index, book);
   }
@@ -98,6 +108,7 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
     const marks = records();
     const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const active = !!(terms.length || state !== 'all' || category.value);
+    reset.hidden = !active;
     grid.toggleAttribute('data-filtered', active);
     hits = [];
     for (const { index, cell, caption, items, count, category: name } of cells) {
@@ -114,8 +125,11 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
           mini.href = book.href;
           mini.ariaLabel = book.ariaLabel ?? book.title;
         }
+        const saved = book.hasAttribute('data-saved');
+        mini.toggleAttribute('data-saved', saved);
+        mini.toggleAttribute('data-revised', book.hasAttribute('data-revised'));
         const match = (!category.value || category.value === name) &&
-          (state === 'all' || (state === 'recent' ? !!mark : state === value)) &&
+          (state === 'all' || (state === 'saved' ? saved : state === 'recent' ? !!mark : state === value)) &&
           terms.every(term => text.includes(term));
         mini.toggleAttribute('data-hit', match && active);
         if (match !== (mini.tabIndex === 0)) mini.tabIndex = match ? 0 : -1;
@@ -128,7 +142,7 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.wallState === state));
     const byTime = state === 'recent' || state === 'reading';
     if (byTime) hits.sort((a,b) => (marks.get(b.id)?.at ?? 0) - (marks.get(a.id)?.at ?? 0));
-    label.textContent = state === 'recent' ? '最近阅读' : active ? '匹配书目' : '书目';
+    label.textContent = state === 'recent' ? '最近阅读' : state === 'saved' ? '稍后读' : active ? '匹配书目' : '书目';
     status.textContent = hits.length ? (active ? `${hits.length} 册` : '') : '没有匹配的书';
     random.disabled = !hits.length;
     const last = previous();
@@ -140,11 +154,11 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
     forget.hidden = !marks.size && !hasRecords();
     list.replaceChildren();
     if (!hits.length) {
-      const reset = document.createElement('button');
-      reset.type = 'button';
-      reset.textContent = '查看全部书目';
-      reset.onclick = () => { resetFilters(); draw(true); };
-      list.append(reset);
+      const all = document.createElement('button');
+      all.type = 'button';
+      all.textContent = state === 'saved' ? '抽出书后点「稍后读」加入这里。查看全部书目' : '查看全部书目';
+      all.onclick = () => reset.click();
+      list.append(all);
     }
     for (const { book, mini, id, index } of hits) {
       const btn = document.createElement('button');
@@ -183,18 +197,33 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
       grid.style.setProperty('--tiers', String(Math.min(3, Math.ceil(bays.length / 2))));
       cells.push(...bays.map(createCell));
     }
-    resetFilters();
+    if (lastSelection) {
+      state = lastSelection.state;
+      query.value = lastSelection.query;
+      category.value = lastSelection.category;
+      if (category.selectedIndex < 0) category.value = '';
+    }
     // 在原生对话框接管焦点前一次性写入，避免为整面书墙重复计算布局。
     draw();
     dialog.showModal();
-    list.scrollTop = 0;
-    reveal(current());
+    if (lastSelection && (!reset.hidden || lastSelection.bay === current())) {
+      list.scrollTop = lastSelection.list;
+      paper.scrollTop = lastSelection.shelf;
+    } else {
+      list.scrollTop = 0;
+      reveal(current());
+    }
   };
-  get('[data-wall-close]').onclick = () => dialog.close();
+  reset.onclick = () => { resetFilters(); draw(true); query.focus({ preventScroll: true }); };
+  get('[data-wall-close]').onclick = () => { remember(); dialog.close(); };
+  dialog.oncancel = remember;
   dialog.onclick = e => {
     if (e.target !== dialog) return;
     const { left, right, top, bottom } = dialog.getBoundingClientRect();
-    if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) dialog.close();
+    if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) {
+      remember();
+      dialog.close();
+    }
   };
   category.onchange = query.oninput = () => draw(true);
   for (const tab of tabs) tab.onclick = () => { state = tab.dataset.wallState!; draw(true); };
@@ -208,11 +237,11 @@ export function mountOverview({ root, signal, bays, current, records, previous, 
     if (item) jump(item.index, item.book);
   };
   forget.onclick = () => {
-    if (!confirm('清除本机的全部阅读进度和上次书架位置？')) return;
+    if (!confirm('清除本机的全部阅读进度和上次书架位置？「稍后读」会保留。')) return;
     resetFilters();
     if (!clear()) status.textContent = '无法清除，请检查浏览器设置';
     else { draw(true); status.textContent = '已清除本机记录'; }
   };
-  signal.addEventListener('abort', () => { if (dialog.open) dialog.close(); });
+  signal.addEventListener('abort', () => { if (dialog.open) { remember(); dialog.close(); } });
   return () => { if (dialog.open) draw(); };
 }

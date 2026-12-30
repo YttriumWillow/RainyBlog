@@ -19,7 +19,7 @@ const [posts, photos] = await Promise.all([getPublishedPosts(), featuredImages()
         <h2 id="recent-title">最近更新</h2>
         <a href="/archive/">查看全部 {posts.length} 篇 →</a>
       </div>
-      <PostList posts={[...posts].sort((a,b) => lastChange(b.data) - lastChange(a.data)).slice(0, 6)} />
+      <PostList recent posts={[...posts].sort((a,b) => lastChange(b.data) - lastChange(a.data)).slice(0, 6)} />
     </section>}
     {photos.length > 0 && <section class="home-gallery" aria-labelledby="gallery-title">
       <div class="home-recent__head">

@@ -1,7 +1,8 @@
 import { position, spring, TIER_HEIGHT } from './path';
 import { adjacentBay, betweenCameras, cameraOnPath, dragStep, travelDuration, type ShelfCamera } from './navigation';
 import { onPage } from '../page';
-import { isReadingKey, localReading, readLabel, readState } from '../reading-log';
+import { isReadingKey, isSavedKey, localReading, readLabel, readState } from '../reading-log';
+import { recentBook, shelfPreferences } from './shelf-preferences';
 import { mountOverview } from './overview';
 import { navigate } from 'astro:transitions/client';
 import { loadScene, prefersDepth, sceneCache } from './startup';
@@ -64,7 +65,10 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   let rejoin: { from: ShelfCamera; start: number } | null = null;
 
   const log = localReading();
-  let reading: ReturnType<typeof log.list>;
+  const prefs = shelfPreferences(root, signal);
+  const resume = get<HTMLAnchorElement>('[data-continue-book]');
+  const saved = new Set<string>(), revised = new Set<string>();
+  let reading: ReturnType<typeof log.list> = new Map();
   const lastPlace = () => {
     const book = byId.get(log.last());
     return book ? bayOf(book) : undefined;
@@ -86,7 +90,17 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     const mark = reading.get(id);
     const link = get<HTMLAnchorElement>('.volume-read');
     link.href = selected.href;
+    if (mark?.percent === 100) link.search = '?reread=1';
     link.querySelector('span')!.textContent = readLabel(mark);
+    const save = get<HTMLButtonElement>('[data-save-book]');
+    const later = saved.has(id);
+    save.setAttribute('aria-pressed', String(later));
+    save.title = later ? '从稍后读移除' : '加入稍后读';
+    save.textContent = later ? '已收藏' : '稍后读';
+    save.onclick = () => {
+      if (log.saveForLater(id, !later)) refreshMarks();
+      else save.textContent = '无法保存';
+    };
     const clear = get<HTMLButtonElement>('[data-forget-book]');
     clear.hidden = !mark;
     clear.onclick = () => {
@@ -99,21 +113,34 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
 
   function refreshMarks() {
     reading = log.list(byId.keys());
+    saved.clear();
+    revised.clear();
     for (const [id, book] of byId) {
       const mark = reading.get(id);
+      if (log.saved(id)) saved.add(id);
+      if (mark && Number(book.dataset.edition) > mark.at) revised.add(id);
+      book.toggleAttribute('data-saved', saved.has(id));
+      book.toggleAttribute('data-revised', revised.has(id));
       book.dataset.readState = readState(mark);
-      book.ariaLabel = book.title + (!mark ? '' : mark.percent === 100 ? '，已读' : `，已读 ${mark.percent}%`);
-      const url = new URL(book.href);
-      if (mark && mark.percent < 100) url.searchParams.set('resume', '1');
-      else url.searchParams.delete('resume');
-      if (book.href !== url.href) book.href = url.pathname + url.search;
+      book.ariaLabel = book.title + (!mark ? '' : mark.percent === 100 ? '，已读' : `，已读 ${mark.percent}%`)
+        + (saved.has(id) ? '，稍后读' : '') + (revised.has(id) ? '，有修订' : '');
+      if (mark && mark.percent < 100) book.search = '?resume=1';
+      else if (book.search) book.search = '';
     }
-    view?.reading(reading);
+    const nextId = recentBook(reading, true);
+    resume.hidden = !nextId;
+    if (nextId) {
+      const nextBook = byId.get(nextId)!;
+      resume.href = nextBook.href;
+      resume.querySelector('span')!.textContent = `继续阅读 · ${nextBook.title}`;
+      resume.title = `${nextBook.title} · ${reading.get(nextId)!.percent}%`;
+    }
+    view?.reading(reading, saved, revised);
     updateReading();
     overview();
   }
   window.addEventListener('storage', e => {
-    if (!isReadingKey(e.key)) return;
+    if (!isReadingKey(e.key) && !isSavedKey(e.key)) return;
     const last = lastPlace();
     if (last !== current) previous = last;
     refreshMarks();
@@ -200,7 +227,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
         view = mountScene(canvas, model, reader);
       }
       view.resize();
-      view.reading(reading);
+      view.reading(reading, saved, revised);
       view.move(center, current);
       if (selected) view.select(selected.dataset.book!);
       view.paint();
@@ -232,6 +259,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   function closeBook() {
     if (flight) flight.book = undefined;
     if (!selected) return;
+    prefs.rustle(true);
     if (hud.contains(document.activeElement)) selected.focus({ preventScroll: true });
     selected.removeAttribute('aria-expanded');
     selected = null;
@@ -242,8 +270,9 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     updateLocation();
   }
 
-  function selectBook(book: HTMLAnchorElement) {
+  function selectBook(book: HTMLAnchorElement, audible = true) {
     if (book === selected) return;
+    if (audible) prefs.rustle();
     selected?.removeAttribute('aria-expanded');
     selected = book;
     selected.setAttribute('aria-expanded', 'true');
@@ -325,7 +354,7 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
     frame = 0;
     render(cameraAt(index), index);
     if (book) {
-      selectBook(book);
+      selectBook(book, !!view || root.dataset.mode === '2d');
       book.focus({ preventScroll: true });
     }
   }
@@ -436,8 +465,17 @@ function mountShelf(root: HTMLElement, signal: AbortSignal) {
   root.classList.add('ready');
   root.classList.remove('entering');
   measure();
-  const deepBook = byId.get(new URL(location.href).searchParams.get('book') ?? '');
-  if (deepBook) go(bayOf(deepBook), deepBook, true);
+  const url = new URL(location.href);
+  const deepBook = byId.get(url.searchParams.get('book') ?? '');
+  // 明确定位、后退还原位置、跳过书架的片段都优先于个人偏好。
+  const restoring = root.dataset.restoring === undefined
+    ? (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward'
+    : root.dataset.restoring === 'true';
+  const fresh = !url.search && !url.hash && !restoring;
+  const recent = fresh && prefs.start === 'book' ? byId.get(recentBook(reading) ?? '') : undefined;
+  const target = deepBook ?? recent;
+  if (target) go(bayOf(target), target, true);
+  else if (fresh && prefs.start === 'bay' && previous !== undefined) go(previous, undefined, true);
   else {
     lastScroll = clamp(window.scrollY / stride);
     goal = progress = Math.round(lastScroll);

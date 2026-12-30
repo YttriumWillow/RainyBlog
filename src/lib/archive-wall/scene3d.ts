@@ -207,6 +207,8 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
   let selected: string | null = null, hovered: string | null = null;
   let marked: string | null = null;
   let records: ReadonlyMap<string, { percent: number }> = new Map();
+  let saved: ReadonlySet<string> = new Set(), revised: ReadonlySet<string> = new Set();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let inside = false, last = 0, raf = 0, disposed = false, suspended = false;
   let hitDirty = true, aimed: Hit | null = null;
   let visible: ReturnType<typeof buildRow>[] = [];
@@ -383,23 +385,26 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
     updateRows(center.row);
     const nodes = visible.flatMap(row => row.nodes);
     // 上一本书先转正并退回，下一本才会离架。
-    const busy = nodes.some(n => n.id !== selected && n.t > 0);
+    const busy = !reduced.matches && nodes.some(n => n.id !== selected && n.t > 0);
+    const moving = nodes.find(n => n.t > 0);
     let jacketVisible = false;
     let reading = false;
     let inspection = 0;
     for (const n of nodes) {
       const active = n.id === selected && !busy;
       const target = active ? 1 : 0;
-      const hover = !selected && hovered === n.id && n.t === 0 ? 1 : marked === n.id ? .68 : 0;
+      const hover = !selected && hovered === n.id && n.t === 0 && !reduced.matches ? 1 : marked === n.id ? .68 : 0;
       if (!active) n.hover += (hover - n.hover) * ease;
       if (!active && Math.abs(n.hover - hover) > .001) request();
-      if (active && n.t === 0) {
+      if (active && n.t === 0 && !reduced.matches) {
         for (const other of nodes) {
           if (other.index === n.index && other !== n) other.wave = -other.base.distanceTo(n.base) / 1100;
         }
       }
       if (n.t !== target) {
-        n.t = T.MathUtils.clamp(n.t + (active ? dt / .78 : -dt / .58), 0, 1);
+        // 连续抽取时让上一本快速归位，沿原曲线反向运动，始终只有一本离架。
+        const duration = active ? .68 : selected ? .29 : .52;
+        n.t = reduced.matches ? target : T.MathUtils.clamp(n.t + (active ? dt : -dt) / duration, 0, 1);
         request();
       }
       let wave = 0;
@@ -415,7 +420,11 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
       g.position.z += pull * 245 + (1 - pull) * (n.hover * 27 + wave);
       g.rotation.set(0, 0, n.angle);
       g.scale.setScalar(1);
-      n.shadow.material.opacity = (1 - pull) * .14;
+      const neighbor = moving && moving !== n && moving.index === n.index
+        ? Math.max(0, 1 - Math.abs(moving.base.x - n.base.x) / (n.book.width * 2.2)) * motion(moving.t).pull : 0;
+      n.shadow.position.z = n.base.z + (g.position.z - n.base.z) * .35;
+      n.shadow.scale.x = 1 + neighbor * .16;
+      n.shadow.material.opacity = (1 - pull) * (.14 + neighbor * .075 + n.hover * .025);
       if (turn > 0) inspect(n, turn);
       // 先抽书再显示旁注，避免右侧书脊还未转向读者就被卡片遮住。
       if (active && turn > .13) reading = true;
@@ -423,7 +432,8 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
       // 有自选封面时先保留装帧线，只有加载失败才退回山水图。
       const useFrame = !!(n.artwork && jacket && (!jacket.complete || jacket.naturalWidth));
       const percent = records.get(n.id)?.percent ?? 0;
-      n.cover(pull, marked === n.id || percent > 0 && percent < 100, useFrame, percent === 100);
+      n.cover(pull, marked === n.id || percent > 0 && percent < 100, useFrame, percent === 100,
+        saved.has(n.id), revised.has(n.id));
       jacketVisible ||= printed;
       inspection = Math.max(inspection, turn);
     }
@@ -473,6 +483,8 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
       pointer.set(0, 0);
       tilt.set(0, 0);
       records = new Map();
+      saved = new Set();
+      revised = new Set();
       for (const layer of rows.values()) for (const n of layer.nodes) {
         n.t = n.hover = 0;
         n.wave = WAVE_TIME;
@@ -518,8 +530,10 @@ export function mountScene(canvas: HTMLCanvasElement, model: SceneModel, reader?
       }
       refreshPointer();
     },
-    reading(value: typeof records) {
+    reading(value: typeof records, later: ReadonlySet<string>, changes: ReadonlySet<string>) {
       records = value;
+      saved = later;
+      revised = changes;
       request();
     },
     preview(id: string, updated?: SceneModel) {

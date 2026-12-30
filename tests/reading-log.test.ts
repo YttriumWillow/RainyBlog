@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  decodeMark, locateBlock, readingLog, readState, readLabel, type ReadingMark,
+  decodeMark, locateBlock, readingLog, readState, readLabel, isSavedKey, type ReadingMark,
 } from '../src/lib/reading-log';
+import { parsePrefs, recentBook } from '../src/lib/archive-wall/shelf-preferences';
 
 const mid: ReadingMark = { percent: 64, block: 6, offset: .4, token: 8032, at: 2 };
 function sample() {
@@ -17,6 +18,39 @@ function sample() {
 }
 
 describe('本机阅读书签', () => {
+  it('稍后读与阅读记录分开管理，可以跨标签页同步', () => {
+    const { log, data } = sample();
+    expect(log.saveForLater('甲/乙', true)).toBe(true);
+    expect(isSavedKey([...data.keys()][0], '甲/乙')).toBe(true);
+    expect(isSavedKey([...data.keys()][0], '甲')).toBe(false);
+    log.set('甲/乙', mid);
+    log.clear();
+    expect(log.saved('甲/乙')).toBe(true);
+    expect(log.hasRecords()).toBe(false);
+    expect(log.saveForLater('甲/乙', false)).toBe(true);
+    expect(log.saved('甲/乙')).toBe(false);
+    expect(readingLog(null).saveForLater('甲', true)).toBe(false);
+  });
+  it('重读更新当前进度，保留初次读完时间，区别最近一本与最近未读完的书', () => {
+    const { log } = sample();
+    log.set('a', { ...mid, percent: 100 });
+    log.set('a', { ...mid, percent: 38, at: 12 });
+    log.set('b', { ...mid, percent: 100, at: 20 });
+    const marks = log.list(['a','b']);
+    expect(marks.get('a')).toMatchObject({ completedAt: 2, percent: 38, at: 12 });
+    expect(recentBook(marks)).toBe('b');
+    expect(recentBook(marks, true)).toBe('a');
+    expect(recentBook(log.list(['b']), true)).toBeUndefined();
+    expect(log.set('a')).toBe(true);
+    expect(log.get('a')).toBeUndefined();
+  });
+  it('未选择或偏好损坏时从第一格开始，纸张声默认关闭', () => {
+    for (const raw of [null, '[', 'null', '{"start":"invalid","sound":"false"}']) {
+      expect(parsePrefs(raw)).toEqual({ start: 'first', sound: false });
+    }
+    expect(parsePrefs('{"start":"bay","sound":true}')).toEqual({ start:'bay', sound:true });
+    expect(parsePrefs('{"start":"book"}').start).toBe('book');
+  });
   it('仅返回当前书架里的进度，支持中文、保留字和旧文章 ID', () => {
     const { log } = sample();
     expect(log.get('未读')).toBeUndefined();

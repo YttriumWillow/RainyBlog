@@ -58,7 +58,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
       </div>
     )}
     {images.length > 0 && <dialog class="photo-viewer" aria-label="大图浏览">
-      <div class="photo-stage">
+      <div class="photo-stage photo-browser-stage">
         <img alt="" data-photo draggable="false" />
         <span data-photo-error role="status" hidden>图片暂时无法加载</span>
       </div>
@@ -68,13 +68,16 @@ const pad = (n: number) => String(n).padStart(2, '0');
           <h2></h2><p></p>
           <a data-credit-link hidden target="_blank" rel="noopener">克利夫兰艺术博物馆 · CC0 ↗</a>
         </div>
-        <div class="photo-actions">
-          <a target="_blank" rel="noopener">查看原图 ↗</a>
-          {images.length > 1 && <>
+        <div class="photo-actions photo-browser-tools">
+          <a data-photo-original target="_blank" rel="noopener">查看原图 ↗</a>
+          <button type="button" data-photo-zoom aria-pressed="false">放大</button>
+          <button type="button" data-photo-copy>复制链接</button>
+          <span class="photo-copy-status" data-photo-status role="status"></span>
+          {images.length > 1 && <div class="photo-pager">
             <button type="button" data-photo-prev aria-label="上一幅"><Icon name="arrow-left" /></button>
             <span data-photo-index></span>
             <button type="button" data-photo-next aria-label="下一幅"><Icon name="arrow-right" /></button>
-          </>}
+          </div>}
         </div>
       </div>
     </dialog>}
@@ -84,6 +87,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 <script>
   import { navigate } from 'astro:transitions/client';
   import { onPage } from '../lib/page';
+  import { bindPhotoBrowser, copyPhotoLink, photoLink } from '../scripts/photo-browser';
   onPage<HTMLDialogElement>('.photo-viewer', (viewer, signal) => {
     const galleryUrl = location.pathname + location.search;
     const prints = [...document.querySelectorAll<HTMLAnchorElement>('.gallery-print')];
@@ -91,7 +95,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
     const position = viewer.querySelector<HTMLElement>('[data-photo-index]');
     const closeButton = viewer.querySelector<HTMLButtonElement>('[data-photo-close]')!;
     const error = viewer.querySelector<HTMLElement>('[data-photo-error]')!;
-    const original = viewer.querySelector<HTMLAnchorElement>('.photo-actions a')!;
+    const original = viewer.querySelector<HTMLAnchorElement>('[data-photo-original]')!;
     const credit = viewer.querySelector<HTMLAnchorElement>('[data-credit-link]')!;
     const name = viewer.querySelector('h2')!;
     const caption = viewer.querySelector('p')!;
@@ -99,6 +103,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
     function show(i: number, push = false) {
       index = (i + prints.length) % prints.length;
       const print = prints[index];
+      browser.reset();
+      status.textContent = '';
       error.hidden = true;
       img.hidden = false;
       name.textContent = print.dataset.title || '无题';
@@ -125,11 +131,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
       event.preventDefault();
       show(i, true);
     });
-    closeButton.addEventListener('click', () => viewer.close());
-    viewer.querySelector('[data-photo-prev]')?.addEventListener('click', () => show(index - 1));
-    viewer.querySelector('[data-photo-next]')?.addEventListener('click', () => show(index + 1));
+    closeButton.addEventListener('click', () => viewer.close(), { signal });
+    viewer.querySelector('[data-photo-prev]')?.addEventListener('click', () => show(index - 1), { signal });
+    viewer.querySelector('[data-photo-next]')?.addEventListener('click', () => show(index + 1), { signal });
     viewer.onclick = event => {
-      if (event.target === viewer || event.target === img.parentElement) viewer.close();
+      if (event.target === viewer) viewer.close();
     };
     viewer.onclose = () => {
       if (signal.aborted || location.pathname + location.search !== galleryUrl) return;
@@ -146,24 +152,16 @@ const pad = (n: number) => String(n).padStart(2, '0');
       show(index + (event.key === 'ArrowRight' ? 1 : -1));
     };
     const stage = viewer.querySelector<HTMLElement>('.photo-stage')!;
-    let start: Touch | undefined;
-    stage.ontouchstart = e => { start = e.touches.length === 1 ? e.touches[0] : undefined; };
-    function swipeDistance(touch: Touch) {
-      if (!start || (window.visualViewport?.scale ?? 1) > 1) return 0;
-      const dx = touch.clientX - start.clientX;
-      return Math.abs(dx) > Math.abs(touch.clientY - start.clientY) * 2 ? dx : 0;
-    }
-    // 仅接管横向换图，避免浏览器的惯性滚动吃掉下一次轻触。保留双指缩放。
-    stage.addEventListener('touchmove', event => {
-      if (event.touches.length !== 1) start = undefined;
-      else if (event.cancelable && swipeDistance(event.touches[0])) event.preventDefault();
-    }, { passive: false });
-    stage.ontouchcancel = () => { start = undefined; };
-    stage.ontouchend = e => {
-      const dx = e.changedTouches.length ? swipeDistance(e.changedTouches[0]) : 0;
-      if (Math.abs(dx) > 55) show(index + (dx < 0 ? 1 : -1));
-      start = undefined;
-    };
+    const browser = bindPhotoBrowser(stage, img, {
+      move: direction => show(index + direction),
+      zoomButton: viewer.querySelector<HTMLButtonElement>('[data-photo-zoom]')!, signal,
+    });
+    const status = viewer.querySelector<HTMLElement>('[data-photo-status]')!;
+    viewer.querySelector('[data-photo-copy]')!.addEventListener('click', async () => {
+      const link = photoLink(location.href, prints[index].id);
+      const copied = await copyPhotoLink(link, viewer);
+      if (!signal.aborted) status.textContent = copied ? '已复制' : '请手动复制';
+    }, { signal });
     function restorePhoto() {
       if (location.pathname + location.search !== galleryUrl) return;
       const current = prints.findIndex(print => '#' + print.id === location.hash);
@@ -171,7 +169,14 @@ const pad = (n: number) => String(n).padStart(2, '0');
       else if (viewer.open) viewer.close();
     }
     window.addEventListener('popstate', restorePhoto, { signal });
-    signal.addEventListener('abort', () => { if (viewer.open) viewer.close(); });
+    signal.addEventListener('abort', () => {
+      prints.forEach(print => { print.onclick = null; });
+      img.onerror = null;
+      viewer.onclick = null;
+      viewer.onkeydown = null;
+      viewer.onclose = null;
+      if (viewer.open) viewer.close();
+    }, { once: true });
     restorePhoto();
   });
 </script>

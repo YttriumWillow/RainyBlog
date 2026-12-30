@@ -5,7 +5,7 @@ import { getPublishedPosts } from '../lib/posts';
 import '../styles/search.css';
 
 // 服务端按 ?q= 直接渲染结果：没有 JS 也能搜，链接也能分享。
-// 有 JS 时输入框会在停手 200 毫秒后去 /api/search/ 取结果重绘，不用刷新。
+// 有 JS 时输入框会预览结果，提交和翻页才写入浏览历史。
 const query = (Astro.url.searchParams.get('q') ?? '').trim();
 const requestedPage = parseSearchPage(Astro.url.searchParams.get('page'));
 const data = searchPage(query ? await getPublishedPosts() : [], query, requestedPage);
@@ -65,6 +65,7 @@ const { results, total, page, totalPages } = data;
 
 <script>
   import type { SearchResponse } from '../lib/content/search';
+  import { searchHistoryAction, searchHistoryUrl } from '../lib/content/search-history';
 
   const form = document.querySelector<HTMLFormElement>('[data-search-form]');
   const input = document.querySelector<HTMLInputElement>('[data-search-input]');
@@ -81,8 +82,17 @@ const { results, total, page, totalPages } = data;
     const pagesEl = pages;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let composing = false;
+    // 从站内页面进入空搜索页时，首次提交替换这个空入口，后退可回到来源。
+    let replaceInitial = !location.search && (() => {
+      try {
+        const referrer = new URL(document.referrer);
+        return referrer.origin === location.origin && referrer.pathname !== '/search/';
+      } catch { return false; }
+    })();
     // 上一次请求还没回来就又输入了：把旧的取消掉，只认最后一次
     let controller: AbortController | null = null;
+    let previewResult: { query: string; page: number } | undefined;
 
     function toNode(result: SearchResponse['results'][number]): HTMLElement {
       const li = document.createElement('li');
@@ -121,6 +131,7 @@ const { results, total, page, totalPages } = data;
     }
 
     function render(data: SearchResponse): void {
+      previewResult = { query: data.query, page: data.page };
       const nodes = data.results.map(toNode);
       if (data.query && nodes.length === 0) {
         const empty = document.createElement('li');
@@ -150,16 +161,19 @@ const { results, total, page, totalPages } = data;
     }
 
     function pageUrl(q: string, page = 1): string {
-      const params = new URLSearchParams();
-      if (q) params.set('q', q);
-      if (page > 1) params.set('page', String(page));
-      return '/search/' + (params.size ? '?' + params.toString() : '');
+      return searchHistoryUrl(q, page);
     }
 
-    async function run(q: string, page = 1, navigate = true): Promise<void> {
-      if (navigate && location.pathname + location.search !== pageUrl(q, page)) {
-        history.pushState(null, '', pageUrl(q, page));
-      }
+    function navigate(q: string, page = 1): void {
+      const target = pageUrl(q, page);
+      const action = searchHistoryAction(location.pathname + location.search, target, replaceInitial);
+      if (action === 'none') return;
+      if (action === 'replace') history.replaceState(null, '', target);
+      else history.pushState(null, '', target);
+      replaceInitial = false;
+    }
+
+    async function run(q: string, page = 1): Promise<void> {
       controller?.abort();
       const request = new AbortController();
       controller = request;
@@ -171,41 +185,73 @@ const { results, total, page, totalPages } = data;
         if (!request.signal.aborted) render(data);
       } catch (error) {
         // 被自己取消的请求不是错误
-        if ((error as Error).name !== 'AbortError') countEl.textContent = '搜索出错了，刷新页面试试。';
+        if (!request.signal.aborted && (error as Error).name !== 'AbortError') countEl.textContent = '搜索出错了，刷新页面试试。';
       }
     }
 
-    inputEl.addEventListener('input', () => {
+    function preview(): void {
       clearTimeout(timer);
       controller?.abort();
+      if (composing) return;
       timer = setTimeout(() => void run(inputEl.value.trim()), 200);
+    }
+
+    inputEl.addEventListener('compositionstart', () => {
+      composing = true;
+      clearTimeout(timer);
+      controller?.abort();
+    });
+    inputEl.addEventListener('compositionend', () => {
+      composing = false;
+      preview();
+    });
+    inputEl.addEventListener('input', (event) => {
+      if ((event as InputEvent).isComposing) return;
+      preview();
     });
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
+      if (composing) return;
       clearTimeout(timer);
-      void run(inputEl.value.trim());
+      const q = inputEl.value.trim();
+      navigate(q);
+      void run(q);
     });
 
+    // 直接打开预览结果或翻页也算提交，返回时停在读者实际点击的那一页。
+    function keepPreview() {
+      if (!previewResult) return;
+      inputEl.value = previewResult.query;
+      navigate(previewResult.query, previewResult.page);
+    }
+    listEl.addEventListener('click', event => {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (event.target instanceof Element && event.target.closest('a[href]')) keepPreview();
+    });
     pagesEl.addEventListener('click', (event) => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-search-page]');
       if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       clearTimeout(timer);
+      keepPreview();
       const url = new URL(link.href);
       const q = url.searchParams.get('q') ?? '';
       inputEl.value = q;
-      void run(q, Number(link.dataset.searchPage));
+      const page = Number(link.dataset.searchPage);
+      navigate(q, page);
+      void run(q, page);
       countEl.scrollIntoView({ block: 'nearest' });
     });
 
     window.addEventListener('popstate', () => {
+      replaceInitial = false;
       clearTimeout(timer);
       const params = new URLSearchParams(location.search);
       const q = (params.get('q') ?? '').trim();
       const page = Number(params.get('page') ?? 1);
       inputEl.value = q;
-      void run(q, Number.isSafeInteger(page) && page > 0 ? page : 1, false);
+      void run(q, Number.isSafeInteger(page) && page > 0 ? page : 1);
     });
   }
 </script>

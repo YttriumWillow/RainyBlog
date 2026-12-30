@@ -7,11 +7,17 @@ export interface ReadingMark {
   token: number;
   offset: number;
   at: number;
+  /** 重读时仍保留首次读完的时间，旧版记录可以直接读取。 */
+  completedAt?: number;
 }
 
 const prefix = 'rainy:reading:v1:';
 const lastBay = 'rainy:last-bay:v1';
 const keyFor = (id: string) => prefix + encodeURIComponent(id);
+const savedPrefix = 'rainy:saved:v1:';
+const savedKey = (id: string) => savedPrefix + encodeURIComponent(id);
+export const isSavedKey = (key: string | null, id?: string) =>
+  key === null || (id === undefined ? key.startsWith(savedPrefix) : key === savedKey(id));
 export const affectsMark = (key: string | null, id: string) => key === null || key === keyFor(id);
 export const isReadingKey = (key: string | null) => key === null || key === lastBay || key.startsWith(prefix);
 export const readState = (mark?: ReadingMark) => !mark ? 'unread' : mark.percent === 100 ? 'finished' : 'reading';
@@ -21,11 +27,13 @@ export const readLabel = (mark?: ReadingMark) => !mark ? '阅读全文' :
 export function decodeMark(raw: string | null): ReadingMark | undefined {
   if (!raw || raw.length > 512) return;
   try {
-    const { percent, block, token, offset, at } = JSON.parse(raw);
+    const { percent, block, token, offset, at, completedAt } = JSON.parse(raw);
     if (Number.isInteger(percent) && percent >= 1 && percent <= 100 &&
         Number.isSafeInteger(block) && block >= 0 && Number.isInteger(token) && token >= 0 && token <= 0xffffffff &&
         Number.isFinite(offset) && offset >= 0 && offset <= 1 && Number.isSafeInteger(at) && at > 0) {
-      return { percent, block, token, offset, at };
+      const base = { percent, block, token, offset, at };
+      return Number.isSafeInteger(completedAt) && completedAt > 0 && completedAt <= at
+        ? { ...base, completedAt } : base;
     }
   } catch { /* 旧版或已损坏的记录按未读处理 */ }
 }
@@ -44,7 +52,16 @@ export function readingLog(storage: Pick<Storage,'getItem'|'setItem'|'removeItem
   }
   return {
     get,
-    set(id: string, mark?: ReadingMark) { return write(keyFor(id), JSON.stringify(mark)); },
+    set(id: string, mark?: ReadingMark) {
+      if (!mark) return write(keyFor(id));
+      const old = get(id);
+      const completedAt = old?.completedAt ?? (old?.percent === 100 ? old.at : mark.percent === 100 ? mark.at : undefined);
+      return write(keyFor(id), JSON.stringify({ ...mark, completedAt }));
+    },
+    saved(id: string) {
+      try { return storage?.getItem(savedKey(id)) === '1'; } catch { return false; }
+    },
+    saveForLater(id: string, on: boolean) { return write(savedKey(id), on ? '1' : undefined); },
     list(ids: Iterable<string>) {
       const found = new Map<string,ReadingMark>();
       for (const id of ids) {

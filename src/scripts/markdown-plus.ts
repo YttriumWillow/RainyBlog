@@ -78,26 +78,86 @@ function enhanceTabs(root: Document | Element) {
   }
 }
 
+import { bindPhotoBrowser, copyPhotoLink } from './photo-browser';
+
 let lightbox: HTMLDialogElement | undefined;
+let lightboxController: AbortController | undefined;
 let previousFocus: HTMLElement | undefined;
 function openImage(img: HTMLImageElement) {
-  if (!lightbox) {
-    lightbox = document.createElement('dialog');
-    lightbox.className = 'markdown-lightbox';
-    lightbox.innerHTML = '<button type="button" aria-label="关闭图片">关闭 ×</button><figure><img alt=""><figcaption></figcaption></figure>';
-    document.body.append(lightbox);
-    lightbox.querySelector('button')!.addEventListener('click', () => lightbox?.close());
-    lightbox.addEventListener('click', event => { if (event.target === lightbox) lightbox?.close(); });
-    lightbox.addEventListener('close', () => previousFocus?.focus());
-  }
+  if (lightbox?.open) lightbox.close();
+  lightboxController?.abort();
+  lightbox?.remove();
+  const controller = new AbortController();
+  lightboxController = controller;
+  const dialog = document.createElement('dialog');
+  lightbox = dialog;
+  dialog.className = 'markdown-lightbox photo-browser-dialog';
+  dialog.setAttribute('aria-label', '图片浏览');
+  const images = [...(img.closest(".prose") || img.parentElement || document).querySelectorAll<HTMLImageElement>("img[data-lightbox]")];
+  if (!images.includes(img)) images.push(img);
+  let index = images.indexOf(img);
+  dialog.innerHTML = `<div class="photo-browser-tools">
+    <button type="button" data-zoom aria-pressed="false">放大</button>
+    <button type="button" data-copy>复制原图链接</button>
+    ${images.length > 1 ? `<button type="button" data-prev aria-label="上一张">←</button><span data-index></span><button type="button" data-next aria-label="下一张">→</button>` : ""}
+    <span class="photo-copy-status" role="status"></span>
+    <button type="button" data-close aria-label="关闭图片" autofocus>关闭 ×</button>
+  </div>
+  <div class="photo-browser-stage"><img alt="" draggable="false"></div>
+  <p class="photo-browser-caption"></p>`;
+  document.body.append(dialog);
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-  const picture = lightbox.querySelector('img')!;
-  picture.src = img.currentSrc || img.src;
-  picture.alt = img.alt;
-  lightbox.querySelector('figcaption')!.textContent = img.alt || img.title || '';
-  lightbox.showModal();
+  const picture = dialog.querySelector('img')!;
+  let source = '';
+  const caption = dialog.querySelector('.photo-browser-caption')!;
+  const status = dialog.querySelector('.photo-copy-status')!;
+  picture.addEventListener('error', () => {
+    picture.hidden = true;
+    caption.textContent = '图片暂时无法加载';
+  }, { signal: controller.signal });
+  const browser = bindPhotoBrowser(dialog.querySelector<HTMLElement>('.photo-browser-stage')!, picture, {
+    move: images.length > 1 ? direction => show(index + direction) : undefined,
+    zoomButton: dialog.querySelector<HTMLButtonElement>('[data-zoom]')!, signal: controller.signal,
+  });
+  function show(next: number) {
+    index = (next + images.length) % images.length;
+    const current = images[index];
+    source = current.src || current.currentSrc;
+    browser.reset();
+    picture.hidden = false;
+    picture.alt = current.alt;
+    caption.textContent = current.alt || current.title || '';
+    status.textContent = '';
+    const position = dialog.querySelector('[data-index]');
+    if (position) position.textContent = `${index + 1} / ${images.length}`;
+    picture.src = current.currentSrc || source;
+  }
+  dialog.querySelector('[data-prev]')?.addEventListener('click', () => show(index - 1), { signal: controller.signal });
+  dialog.querySelector('[data-next]')?.addEventListener('click', () => show(index + 1), { signal: controller.signal });
+  dialog.addEventListener('keydown', event => {
+    if (images.length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    show(index + (event.key === 'ArrowRight' ? 1 : -1));
+  }, { signal: controller.signal });
+  show(index);
+  dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close(), { signal: controller.signal });
+  dialog.querySelector('[data-copy]')!.addEventListener('click', async () => {
+    const copied = await copyPhotoLink(source, dialog);
+    if (!controller.signal.aborted) dialog.querySelector('.photo-copy-status')!.textContent = copied ? '已复制' : '请手动复制';
+  }, { signal: controller.signal });
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); }, { signal: controller.signal });
+  dialog.addEventListener('close', () => {
+    controller.abort();
+    dialog.remove();
+    if (lightbox === dialog) {
+      lightbox = undefined;
+      lightboxController = undefined;
+      previousFocus?.focus({ preventScroll: true });
+      previousFocus = undefined;
+    }
+  }, { once: true });
+  dialog.showModal();
 }
-
 function enhance(root: Document | Element = document) {
   for (const block of root.querySelectorAll('.markdown-code:not([data-lines-ready])')) {
     const lines = block.querySelectorAll('pre code .line');
@@ -162,12 +222,16 @@ document.addEventListener('keydown', event => {
 document.addEventListener('rainy:preview', event => {
   if (event instanceof CustomEvent && event.detail instanceof Element) enhance(event.detail);
 });
-document.addEventListener('astro:after-swap', () => {
+document.addEventListener('astro:before-swap', () => {
   if (lightbox?.open) lightbox.close();
+  lightboxController?.abort();
   lightbox?.remove();
   lightbox = undefined;
-  enhance();
+  lightboxController = undefined;
+  previousFocus = undefined;
 });
+document.addEventListener('astro:after-swap', enhancePage);
+function enhancePage() { enhance(); }
 new MutationObserver(() => { if (diagrams.size) renderDiagrams(); }).observe(document.documentElement, {
   attributes: true, attributeFilter: ['class', 'data-theme']
 });

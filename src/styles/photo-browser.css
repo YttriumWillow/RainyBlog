@@ -1,0 +1,67 @@
+/* Shared image interaction surface. Browser pinch zoom remains available. */
+.photo-browser-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+.photo-browser-stage img {
+  display: block;
+  position: static;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  cursor: zoom-in;
+  transform-origin: center;
+}
+.photo-browser-stage.photo-zoomed img { cursor: grab; }
+.photo-browser-stage.photo-zoomed img:active { cursor: grabbing; }
+.photo-browser-stage.photo-zoomed { touch-action: pinch-zoom; }
+.photo-browser-tools { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.photo-browser-tools button, .photo-browser-tools a {
+  font: inherit;
+  color: var(--ink-2);
+  border: 1px solid var(--rule);
+  background: transparent;
+  padding: .3rem .55rem;
+  border-radius: 2px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.photo-browser-tools :is(button,a):is(:hover,:focus-visible) { color: var(--accent-ink); border-color: var(--rule-strong); }
+.markdown-lightbox.photo-browser-dialog {
+  width: min(96vw, 100rem);
+  height: min(94dvh, 70rem);
+  max-width: 96vw;
+  max-height: 96dvh;
+  padding: clamp(.65rem, 2vw, 1.5rem);
+}
+.markdown-lightbox.photo-browser-dialog[open] { display: flex; flex-direction: column; gap: .65rem; }
+.markdown-lightbox .photo-browser-stage { flex: 1; }
+.markdown-lightbox .photo-browser-tools { justify-content: flex-end; font-size: .85rem; }
+.markdown-lightbox .photo-browser-tools button { margin: 0; display: inline-block; }
+.markdown-lightbox .photo-browser-caption { margin: 0; text-align: center; color: var(--ink-2); font-size: .9rem; overflow: auto; max-height: 15dvh; }
+.photo-copy-status { font-size: .75rem; color: var(--ink-2); }
+.photo-manual-copy {
+  position: absolute; left: 50%; bottom: 25%; z-index: 2; translate: -50%;
+  width: min(90%,31rem); padding: .7rem; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--rule-strong); font: .85rem/1.45 var(--font-mono);
+}
+.photo-viewer .photo-browser-tools button { width: auto; height: auto; display: inline-block; }
+@media (max-width: 640px) {
+  .photo-browser-tools { gap: .25rem; }
+  .photo-browser-tools button, .photo-browser-tools a { padding: .3rem .4rem; }
+}
+
+/* Keep the image inside the available stage even for very tall originals. */
+.photo-browser-stage { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.photo-browser-stage img[hidden] { display: none; }
+.photo-viewer .photo-browser-tools a { margin-right: 0; }
+.photo-viewer .photo-browser-tools button { min-height: 1.9rem; }

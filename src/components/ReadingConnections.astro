@@ -38,6 +38,7 @@ function reason(other: Post) {
                 {volume.id === post.id
                   ? <span class="reading-connections__current" aria-current="page">{volume.data.title} · 当前篇</span>
                   : <a href={postUrl(volume)}>{volume.data.title}</a>}
+                <small class="reading-connections__status" data-volume-status={volume.id} hidden></small>
               </li>
             ))}
           </ol>
@@ -45,7 +46,7 @@ function reason(other: Post) {
         {(previous || next) && (
           <nav class="reading-connections__volumes" aria-label="系列上下卷">
             {previous && <a href={postUrl(previous.post)}><small>上一卷 · 第 {previous.number} 卷</small><span>{previous.post.data.title}</span></a>}
-            {next && <a href={postUrl(next.post)}><small>下一卷 · 第 {next.number} 卷</small><span>{next.post.data.title}</span></a>}
+            {next && <a href={postUrl(next.post)}><small data-next-volume={next.number}>下一卷 · 第 {next.number} 卷</small><span>{next.post.data.title}</span></a>}
           </nav>
         )}
       </section>
