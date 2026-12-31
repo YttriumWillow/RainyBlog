@@ -8,6 +8,7 @@
  *   4. 后台相关的响应加上"别缓存、别被嵌进 iframe、别带 Referer"这几个头。
  */
 import { recordFailure } from './lib/admin/runtime';
+import { publicHtml } from './lib/public-html';
 import { defineMiddleware } from 'astro:middleware';
 import { adminEnabled, requireApi, requirePage } from './lib/auth/guard';
 import { warmupRenderer } from './lib/content/render';
@@ -74,5 +75,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response.headers.set('X-Frame-Options', 'DENY');
     response.headers.set('Referrer-Policy', 'no-referrer');
   }
-  return response;
+  return import.meta.env.PROD ? publicHtml(path, request, response) : response;
 });
